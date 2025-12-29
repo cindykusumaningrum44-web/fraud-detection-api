@@ -1,0 +1,11 @@
+python-dotenv
+flask
+flask-cors
+gunicorn
+
+numpy
+pandas
+joblib
+scikit-learn==1.6.1
+imbalanced-learn
+requests

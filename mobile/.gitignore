@@ -1,0 +1,10 @@
+node_modules/
+android/
+ios/
+www/
+.idea/
+.vscode/
+dist/
+build/
+.capacitor/
+*.log
