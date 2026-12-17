@@ -48,9 +48,11 @@ dmypy.json
 *.out
 *.err
 
-# Models and large files
-models/*.joblib
-models/*.json
+# Models harus IKUT di-commit: Streamlit Cloud / host lain butuh file ini saat runtime.
+# Ukuran sudah dikompres (19.2 MB + 13.1 MB + 49 KB) -> aman di bawah limit 100 MB.
+# Kalau model di-retrain dan jadi > 100 MB, kompres lagi: joblib.dump(m, path, compress=3)
+models/*.joblib.bak
+models/*.h5
 
 # Ignore sensitive files
 .env

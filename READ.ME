@@ -43,6 +43,58 @@ This project is a Fraud Detection API designed to identify and prevent fraudulen
    - For Elastic Beanstalk, create a new environment and upload the Docker image.
    - For ECS, create a task definition and service to run the container.
 
+## Streamlit Dashboard
+
+`streamlit_app.py` has two modes (sidebar), both use the same logic from
+`features/inference.py` so results are identical:
+
+**1. Direct (default) — no Flask, no Hugging Face needed**
+
+```bash
+streamlit run streamlit_app.py       # http://localhost:8501
+```
+
+The model `.joblib` is loaded inside the Streamlit process.
+
+**2. API Flask**
+
+```bash
+python app.py                        # http://127.0.0.1:5001
+streamlit run streamlit_app.py       # http://localhost:8501
+```
+
+Set `FRAUD_API_URL` (or the sidebar field) if the API runs elsewhere.
+
+### Input fields
+`location` and `amount` are required; everything else is optional and defaults to a
+safe value. Dropdowns (state names, transaction type/category, gender, job, place,
+zip, merchant) come from `features/categories.json`, which was generated from the
+fitted `OneHotEncoder` — so the values always match the training categories.
+Derived features (`distance_customer_merchant`, `payments_per_order_ratio`,
+`avg_amount_per_transaction`, `amount_per_city_pop`,
+`amount_deviation_from_location_mean`) are computed in `features/feature_builder.py`.
+
+## Prediction Response
+`POST /predict` expects `{"location": int | str, "amount": float}` (other fields
+optional) and returns:
+
+```json
+{
+  "fraud_probability": 0.7444,
+  "is_fraud": true,
+  "decision": "REVIEW",
+  "latency_ms": 41.0,
+  "top_factors": [
+    {"feature": "amount", "value": 99999.0, "contribution": 58.68, "share": 0.9777, "direction": "increases_risk"}
+  ],
+  "explanation_method": "importance_x_deviation",
+  "explanation_note": "Perkiraan orde-1 ... Bukan SHAP."
+}
+```
+
+`top_factors` comes from `features/explainer.py` (signed global importance x standardized
+deviation from the training mean). It is a first-order approximation, not SHAP.
+
 ## Notes
 - The application no longer uses ngrok for tunneling. Ensure your AWS setup includes proper security group configurations to allow traffic to the application.
 - Update environment variables in the AWS console or use a `.env` file for sensitive data.

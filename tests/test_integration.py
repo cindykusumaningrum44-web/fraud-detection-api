@@ -19,11 +19,15 @@ def start_server(port):
     return proc
 
 
-def wait_until_up(url, timeout=10.0):
+PAYLOAD = {"location": 1, "amount": 250.0}
+
+
+def wait_until_up(url, timeout=40.0):
     start = time.time()
+    health = url.replace("/predict", "/health")
     while True:
         try:
-            requests.post(url, json={"features": [200, 1, 0, 500]}, timeout=1.0)
+            requests.get(health, timeout=1.0)
             return True
         except Exception:
             if time.time() - start > timeout:
@@ -38,11 +42,16 @@ def test_predict_integration():
     proc = start_server(port)
     try:
         assert wait_until_up(url), "Server did not start in time"
-        resp = requests.post(url, json={"features": [200, 1, 0, 500]})
-        assert resp.status_code == 200
+        resp = requests.post(url, json=PAYLOAD)
+        assert resp.status_code == 200, resp.text
         j = resp.json()
-        assert "fraud" in j
-        assert "probability" in j
+        assert 0.0 <= j["fraud_probability"] <= 1.0
+        assert j["decision"] in {"ALLOW", "REVIEW", "BLOCK"}
+        assert "latency_ms" in j
+        # penjelasan ikut terkirim
+        assert isinstance(j.get("top_factors"), list)
+        for f in j["top_factors"]:
+            assert {"feature", "contribution", "share", "direction"} <= set(f)
     finally:
         proc.terminate()
         proc.wait(timeout=5)

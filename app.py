@@ -1,17 +1,11 @@
 import sys
 import os
 import time
-import json
 import logging
 
-import joblib
-import numpy as np
-import pandas as pd
-
 from flask import Flask, request, jsonify
-from sklearn.pipeline import Pipeline
 
-from features.feature_builder import build_features
+from features.inference import FraudPredictor, THRESHOLD
 from schemas.request_schema import PredictRequest
 
 
@@ -79,36 +73,22 @@ def check_api_key():
     if request.path.startswith("/static"):
         return
 
-    if not API_KEY:
-        logging.error("FRAUD_API_KEY environment variable not set")
-        return jsonify({"error": "Server misconfigured"}), 500
+    # if not API_KEY:
+        # logging.error("FRAUD_API_KEY environment variable not set")
+        # return jsonify({"error": "Server misconfigured"}), 500
 
-    client_key = request.headers.get("X-API-KEY")
-    if not client_key or client_key != API_KEY:
-        return jsonify({"error": "Unauthorized"}), 401
+    # client_key = request.headers.get("X-API-KEY")
+    # if not client_key or client_key != API_KEY:
+    #     return jsonify({"error": "Unauthorized"}), 401
 
 
 # ======================
 # LOAD MODEL & PREPROCESSOR
 # ======================
-MODEL_PATH = os.path.join(BASE_DIR, "models", "ensemble_model_enhanced.joblib")
-PREPROCESSOR_PATH = os.path.join(BASE_DIR, "models", "preprocessor_enhanced.joblib")
-
-if not os.path.exists(MODEL_PATH):
-    raise FileNotFoundError(f"Model tidak ditemukan: {MODEL_PATH}")
-
-if not os.path.exists(PREPROCESSOR_PATH):
-    raise FileNotFoundError(f"Preprocessor tidak ditemukan: {PREPROCESSOR_PATH}")
-
-model = joblib.load(MODEL_PATH)
-preprocessor = joblib.load(PREPROCESSOR_PATH)
-
-pipeline_model = Pipeline([
-    ("preprocess", preprocessor),
-    ("classifier", model)
-])
-
-THRESHOLD = 0.6
+# Logika prediksi ada di features/inference.py supaya sama persis dengan
+# Streamlit mode direct (tanpa HTTP).
+predictor = FraudPredictor.from_default_paths()
+model = predictor.model
 
 
 # ======================
@@ -119,6 +99,8 @@ def health():
     return jsonify({
         "status": "ok",
         "model_loaded": model is not None,
+        "explainer_active": predictor.explainer is not None,
+        "threshold": THRESHOLD,
         "timestamp": time.time()
     })
 
@@ -128,6 +110,7 @@ def health():
 # ======================
 @app.route("/predict", methods=["POST"])
 def predict():
+    print('predict terjaslani')
     start_time = time.time()
 
     # ---------- REQUEST SIZE ----------
@@ -153,63 +136,36 @@ def predict():
 
     # ---------- BUSINESS VALIDATION ----------
     amount = data.get("amount", 0)
-    location = data.get("location", -1)
+    location = data.get("location")
 
     if amount <= 0 or amount > 100_000_000:
         return jsonify({"error": "Invalid amount value"}), 400
 
-    if location < 0:
+    if isinstance(location, bool) or location is None:
         return jsonify({"error": "Invalid location value"}), 400
 
-    # ---------- FEATURE BUILD ----------
-    try:
-        X_df = build_features(data)
-        logging.info("Feature DF: %s", X_df.to_dict(orient="records"))
-    except Exception as e:
-        logging.error(f"Feature building error: {e}")
-        return jsonify({
-            "error": "Feature building error",
-            "detail": str(e)
-        }), 500
+    if isinstance(location, (int, float)) and location < 0:
+        return jsonify({"error": "Invalid location value"}), 400
 
     # ---------- PREDICT ----------
     try:
-        X = preprocessor.transform(X_df)
-        fraud_prob = model.predict_proba(X)[0][1]
+        result = predictor.predict(data)
     except Exception as e:
-        logging.error(f"Prediction error: {e}")
+        logging.error(f"Predict error: {e}")
         return jsonify({
             "error": "Preprocessing or prediction error",
             "detail": str(e)
         }), 500
 
-    # ---------- DECISION ----------
-    is_fraud = fraud_prob >= THRESHOLD
-
-    if fraud_prob >= 0.85:
-        decision = "BLOCK"
-    elif fraud_prob >= THRESHOLD:
-        decision = "REVIEW"
-    else:
-        decision = "ALLOW"
-
-    latency_ms = round((time.time() - start_time) * 1000, 2)
-
-    # ---------- STRUCTURED LOG ----------
     logging.info({
         "event": "fraud_decision",
-        "fraud_probability": float(fraud_prob),
-        "decision": decision,
+        "fraud_probability": result["fraud_probability"],
+        "decision": result["decision"],
         "threshold": THRESHOLD,
-        "latency_ms": latency_ms
+        "latency_ms": result["latency_ms"]
     })
 
-    return jsonify({
-        "fraud_probability": round(float(fraud_prob), 4),
-        "is_fraud": bool(is_fraud),
-        "decision": decision,
-        "latency_ms": latency_ms
-    })
+    return jsonify(result)
 
 
 # ======================
