@@ -180,7 +180,14 @@ with st.form("predict_form"):
     with tab_trx:
         c1, c2 = st.columns(2)
         loc_opts = ["(pakai ID angka)"] + CATS.get("location", [])
-        loc_choice = c1.selectbox("Location", loc_opts, index=0)
+        # index=1: default ke state nyata, bukan "(pakai ID angka)", supaya
+        # fitur location benar-benar terisi (kalau kosong model kehilangan sinyal).
+        loc_choice = c1.selectbox(
+            "Location",
+            loc_opts,
+            index=1 if len(loc_opts) > 1 else 0,
+            help="Pilih nama state lengkap (Alabama, New York, ...)",
+        )
         if loc_choice == "(pakai ID angka)":
             location = c1.number_input("Location ID", min_value=0, value=1, step=1)
         else:

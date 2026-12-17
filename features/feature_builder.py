@@ -1,9 +1,13 @@
 import math
+import os
 from datetime import datetime
 from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PREPROCESSOR_PATH = os.path.join(BASE_DIR, "models", "preprocessor_enhanced.joblib")
 
 # DAFTAR KOLOM SESUAI TRAINING (URUTAN WAJIB)
 FEATURE_COLUMNS = [
@@ -56,14 +60,77 @@ def _num(value: Any, default: float = 0.0) -> float:
     return value
 
 
-def _cat(value: Any):
-    """Kategori: kosong -> np.nan supaya ditangani imputer/OneHotEncoder."""
+# Nama state lengkap <-> abbrev. Model dilatih dengan NAMA LENGKAP
+# (notebook: df['location'] = df['state'].map(us_reverse)). Kalau app mengirim
+# "NY" mentah, OneHotEncoder tidak mengenalnya (handle_unknown='ignore') dan
+# SEMUA fitur kategorikal jadi nol -> prediksi konstan untuk semua input.
+_ABBREV_TO_STATE = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
+    "CA": "California", "CO": "Colorado", "CT": "Connecticut",
+    "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida",
+    "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
+    "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky",
+    "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+    "MS": "Mississippi", "MO": "Missouri", "MT": "Montana",
+    "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire",
+    "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+    "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+    "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+    "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+    "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
+    "WI": "Wisconsin", "WY": "Wyoming", "AS": "American Samoa",
+    "GU": "Guam", "MP": "Northern Mariana Islands", "PR": "Puerto Rico",
+    "UM": "United States Minor Outlying Islands", "VI": "Virgin Islands, U.S.",
+}
+
+
+def _cat(value: Any) -> str:
+    """Kategori -> string, kosong -> 'nan'.
+
+    Training memakai `astype(str)` pada kolom kategorikal, jadi NaN di sana
+    menjadi string 'nan' dan 'nan' terdaftar sebagai kategori OneHotEncoder.
+    Mengirim np.nan di sini membuat fitur kategorikal tidak cocok = nol semua.
+    """
     if value is None:
-        return np.nan
-    if isinstance(value, str):
-        value = value.strip()
-        return np.nan if value == "" else value
-    return value
+        return "nan"
+    if isinstance(value, float) and math.isnan(value):
+        return "nan"
+    text = str(value).strip()
+    return text if text else "nan"
+
+
+def _num_opt(value: Any) -> float:
+    """Angka, atau NaN kalau field tidak diisi (= tidak diketahui)."""
+    if value is None:
+        return float("nan")
+    if isinstance(value, str) and not value.strip():
+        return float("nan")
+    return _num(value, float("nan"))
+
+
+def _ratio_opt(num: float, den: float) -> float:
+    """Rasio; NaN kalau salah satu tidak diketahui."""
+    if pd.isna(num) or pd.isna(den):
+        return float("nan")
+    return float(num) / float(den) if den else 0.0
+
+
+def _location(value: Any) -> str:
+    """Samakan format lokasi dengan data training: nama state lengkap."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return "nan"  # ID angka tidak ada padanannya di training
+    text = _cat(value)
+    if text == "nan":
+        return "nan"
+    abbrev = text.upper()
+    if abbrev in _ABBREV_TO_STATE:
+        return _ABBREV_TO_STATE[abbrev]
+    for name in _ABBREV_TO_STATE.values():
+        if name.lower() == text.lower():
+            return name
+    return text
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -90,28 +157,28 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
 
     now = datetime.now()
 
-    amount = _num(input_data.get("amount"), 0.0)
+    amount = _num_opt(input_data.get("amount"))
 
-    customer_lat = _num(input_data.get("customer_lat"))
-    customer_long = _num(input_data.get("customer_long"))
-    merchant_lat = _num(input_data.get("merchant_lat"))
-    merchant_long = _num(input_data.get("merchant_long"))
+    customer_lat = _num_opt(input_data.get("customer_lat"))
+    customer_long = _num_opt(input_data.get("customer_long"))
+    merchant_lat = _num_opt(input_data.get("merchant_lat"))
+    merchant_long = _num_opt(input_data.get("merchant_long"))
 
-    city_pop = _num(input_data.get("customer_city_population"))
-    no_trx = _num(input_data.get("customer_no_transactions"))
-    no_orders = _num(input_data.get("customer_no_orders"))
-    no_payments = _num(input_data.get("customer_no_payments"))
+    city_pop = _num_opt(input_data.get("customer_city_population"))
+    no_trx = _num_opt(input_data.get("customer_no_transactions"))
+    no_orders = _num_opt(input_data.get("customer_no_orders"))
+    no_payments = _num_opt(input_data.get("customer_no_payments"))
 
-    mean_amount_loc = _num(input_data.get("mean_amount_by_location"))
+    mean_amount_loc = _num_opt(input_data.get("mean_amount_by_location"))
 
     # jarak hanya dihitung kalau koordinat benar-benar diisi
-    has_coords = all(
-        v != 0.0 for v in (customer_lat, customer_long, merchant_lat, merchant_long)
+    has_coords = not any(
+        pd.isna(v) for v in (customer_lat, customer_long, merchant_lat, merchant_long)
     )
     distance = (
         haversine_km(customer_lat, customer_long, merchant_lat, merchant_long)
         if has_coords
-        else 0.0
+        else float("nan")
     )
 
     hour = input_data.get("hour_of_day")
@@ -120,7 +187,7 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
     dow = int(_num(dow, now.weekday()))
 
     feature_dict = {
-        "location": input_data.get("location", 0),
+        "location": _location(input_data.get("location")),
         "amount": amount,
 
         # customer
@@ -130,16 +197,16 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
         "customer_no_transactions": no_trx,
         "customer_no_orders": no_orders,
         "customer_no_payments": no_payments,
-        "payments_per_order_ratio": _ratio(no_payments, no_orders),
-        "transactions_per_customer_ratio": _ratio(no_trx, no_orders),
-        "age": int(_num(input_data.get("age"))),
+        "payments_per_order_ratio": _ratio_opt(no_payments, no_orders),
+        "transactions_per_customer_ratio": _ratio_opt(no_trx, no_orders),
+        "age": _num_opt(input_data.get("age")),
         "customer_gender": _cat(input_data.get("customer_gender")),
         "customer_job": _cat(input_data.get("customer_job")),
         "customer_place_name": _cat(input_data.get("customer_place_name")),
         "customer_zip_code": _cat(input_data.get("customer_zip_code")),
 
         # merchant
-        "merchant_id": _num(input_data.get("merchant_id")),
+        "merchant_id": _num_opt(input_data.get("merchant_id")),
         "merchant_name": _cat(input_data.get("merchant_name")),
         "merchant_lat": merchant_lat,
         "merchant_long": merchant_long,
@@ -154,16 +221,24 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
 
         # engineered / aggregate
         "distance_customer_merchant": distance,
-        "fraud_rate_by_location": _num(input_data.get("fraud_rate_by_location")),
+        "fraud_rate_by_location": _num_opt(input_data.get("fraud_rate_by_location")),
         "mean_amount_by_location": mean_amount_loc,
-        "avg_amount_per_transaction": _ratio(amount, no_trx),
-        "amount_per_city_pop": _ratio(amount, city_pop),
-        "amount_deviation_from_location_mean": (amount - mean_amount_loc)
-        if mean_amount_loc
-        else 0.0,
+        "avg_amount_per_transaction": _ratio_opt(amount, no_trx),
+        "amount_per_city_pop": _ratio_opt(amount, city_pop),
+        "amount_deviation_from_location_mean": (
+            amount - mean_amount_loc
+            if not (pd.isna(amount) or pd.isna(mean_amount_loc))
+            else float("nan")
+        ),
     }
 
     df = pd.DataFrame([feature_dict])
 
     # PASTIKAN URUTAN KOLOM SESUAI TRAINING
-    return df[FEATURE_COLUMNS]
+    df = df[FEATURE_COLUMNS]
+
+    # Catatan: nilai NaN di sini SENGAJA. num_pipeline di preprocessor berisi
+    # SimpleImputer(strategy='mean') hasil training, jadi NaN otomatis diisi
+    # rata-rata training (z = 0, netral). Kalau diisi 0 mentah, fitur seperti
+    # avg_amount_per_transaction jadi z = -67 dan menenggelamkan sinyal lain.
+    return df
