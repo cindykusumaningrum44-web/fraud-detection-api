@@ -85,15 +85,22 @@ mode = st.sidebar.radio(
 )
 
 api_url = DEFAULT_API_URL
+api_ok = True
 if mode == "API Flask":
     api_url = st.sidebar.text_input("Base URL Flask", value=DEFAULT_API_URL).rstrip("/")
-    ok, info = api_health(api_url)
-    if ok:
+    api_ok, info = api_health(api_url)
+    if api_ok:
         st.sidebar.success("API online")
         st.sidebar.json(info)
     else:
         st.sidebar.error("API tidak terjangkau")
         st.sidebar.caption(str(info))
+        st.sidebar.info(
+            "Mode **API Flask** butuh server `app.py` yang hidup terpisah " +
+            "(port 5001). Server itu tidak ikut ter-deploy di Streamlit " +
+            "Cloud, jadi di sini pakai **Direct (model lokal)**.\n\n" +
+            "Untuk mode API, jalankan di terminal: `python app.py`"
+        )
 else:
     try:
         p = load_predictor()
@@ -274,14 +281,24 @@ if submitted:
         "mean_amount_by_location": float(mean_amount_by_location),
     }
 
-    try:
-        if mode == "API Flask":
-            res = predict_via_api(api_url, payload)
-        else:
-            res = predict_direct(payload)
-    except Exception as e:
-        st.error(f"Prediksi gagal: {e}")
-        res = None
+    res = None
+    if mode == "API Flask" and not api_ok:
+        st.error(
+            f"API Flask di `{api_url}` tidak terjangkau, jadi prediksi tidak " +
+            "dijalankan. Mode ini butuh server `app.py` yang berjalan terpisah " +
+            "— server itu **tidak** ikut ter-deploy di Streamlit Cloud.\n\n" +
+            "Pakai **Direct (model lokal)** di sidebar, atau jalankan " +
+            "`python app.py` lalu isi Base URL yang benar."
+        )
+    else:
+        try:
+            if mode == "API Flask":
+                res = predict_via_api(api_url, payload)
+            else:
+                res = predict_direct(payload)
+        except Exception as e:
+            st.error(f"Prediksi gagal: {e}")
+            res = None
 
     if res:
         prob = float(res.get("fraud_probability", 0.0))

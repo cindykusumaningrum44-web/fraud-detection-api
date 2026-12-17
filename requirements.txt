@@ -5,9 +5,12 @@ gunicorn
 streamlit
 requests
 
-numpy
-pandas
-joblib
+# Dipin persis seperti environment tempat model .joblib dibuat,
+# supaya unpickle di Streamlit Cloud tidak gagal (numpy/sklearn mismatch).
+numpy==2.2.6
+pandas==2.3.3
+joblib==1.5.3
+scipy==1.15.3
 scikit-learn==1.6.1
-imbalanced-learn
+imbalanced-learn==0.14.1
 pydantic
