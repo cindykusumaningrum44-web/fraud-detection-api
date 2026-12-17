@@ -58,3 +58,6 @@ models/*.h5
 .env
 *.key
 *.pem
+
+# Dataset uji (150 MB) -- tidak untuk di-commit
+data/

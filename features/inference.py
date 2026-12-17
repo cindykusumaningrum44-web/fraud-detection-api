@@ -45,6 +45,19 @@ class FraudPredictor:
         self.model = joblib.load(model_path)
         self.preprocessor = joblib.load(preprocessor_path)
 
+        # Kalibrator opsional (isotonic, dilatih di data uji). Tanpa ini angka
+        # probabilitas terlalu tinggi karena training memakai RUS+SMOTE
+        # (kelas diseimbangkan 50/50), padahal prevalensi fraud asli 0,39%.
+        self.calibrator = None
+        calib_path = os.path.join(
+            os.path.dirname(model_path), "calibrator.joblib"
+        )
+        if os.path.exists(calib_path):
+            try:
+                self.calibrator = joblib.load(calib_path)
+            except Exception:
+                self.calibrator = None
+
         try:
             self.explainer: Optional[RiskExplainer] = RiskExplainer(
                 self.preprocessor, self.model
@@ -70,13 +83,24 @@ class FraudPredictor:
         decision = decide(fraud_prob)
         latency_ms = round((time.time() - start) * 1000, 2)
 
+        # Peluang fraud terkalibrasi (bisa dibaca sebagai peluang nyata).
+        calibrated = None
+        if self.calibrator is not None:
+            try:
+                calibrated = float(self.calibrator.predict([fraud_prob])[0])
+            except Exception:
+                calibrated = None
+
         result: Dict[str, Any] = {
+            # skor risiko mentah model (0-1) -> dipakai untuk keputusan
             "fraud_probability": round(fraud_prob, 4),
             "is_fraud": fraud_prob >= THRESHOLD,
             "decision": decision,
             "threshold": THRESHOLD,
             "latency_ms": latency_ms,
         }
+        if calibrated is not None:
+            result["calibrated_probability"] = round(calibrated, 6)
 
         if self.explainer is not None:
             try:

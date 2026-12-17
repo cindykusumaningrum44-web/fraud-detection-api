@@ -351,10 +351,23 @@ if submitted:
         prob = float(res.get("fraud_probability", 0.0))
         decision = res.get("decision", "-")
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Fraud Probability", f"{prob:.2%}")
-        m2.metric("Decision", decision)
-        m3.metric("Latency", f"{res.get('latency_ms', 0)} ms")
+        calib = res.get("calibrated_probability")
+        if calib is None:
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Risk Score", f"{prob:.2%}", help="Skor model mentah (0-1)")
+            m2.metric("Decision", decision)
+            m3.metric("Latency", f"{res.get('latency_ms', 0)} ms")
+        else:
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric(
+                "Estimasi peluang fraud",
+                f"{calib:.2%}",
+                help="Terkalibrasi pada data uji: 2,1% berarti dari 100 transaksi "
+                "serisiko ini, ~2 memang fraud.",
+            )
+            m2.metric("Risk Score", f"{prob:.2%}", help="Skor model mentah, dipakai untuk keputusan")
+            m3.metric("Decision", decision)
+            m4.metric("Latency", f"{res.get('latency_ms', 0)} ms")
 
         if decision == "BLOCK":
             st.error("🚫 BLOCK — transaksi ditolak")
