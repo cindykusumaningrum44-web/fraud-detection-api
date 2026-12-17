@@ -294,3 +294,26 @@ folder `app/`, `frontend/`, `mobile/`, file log `server_*.log`.
 - [ ] `git add . && git commit && git push`
 - [ ] share.streamlit.io → main file **`streamlit_app.py`** → Deploy
 - [ ] tes prediksi di URL publik
+
+---
+
+## PENTING — Python version di Streamlit Cloud
+
+Streamlit Cloud sekarang default ke **Python 3.14**. Lib yang dipin di
+`requirements.txt` (numpy 2.2.6, scipy 1.15.3, scikit-learn 1.6.1) **tidak punya
+wheel cp314**, jadi pip mencoba build dari source dan gagal dengan:
+
+```
+installer returned a non-zero exit code
+Error during processing dependencies! Please fix the error and push an update...
+```
+
+**Solusi:** di dialog Deploy → **Advanced settings** → **Python version: 3.12**.
+Versi Python tidak bisa diubah pada app yang sudah jalan — harus delete lalu
+redeploy (subdomain bisa dipakai ulang).
+
+Kenapa 3.12 dan bukan 3.14: `runtime.txt` **diabaikan** oleh Community Cloud,
+jadi satu-satunya cara adalah dropdown Advanced settings itu.
+
+Kalau suatu saat mau 3.14, semua lib harus naik ke versi ber-wheel cp314 dan
+model perlu di-retrain/re-save dengan scikit-learn versi baru.
