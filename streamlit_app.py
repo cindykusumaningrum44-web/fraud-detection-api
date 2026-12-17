@@ -75,6 +75,44 @@ def predict_direct(payload):
     return predictor.predict(clean)
 
 
+def load_diagnostics(exc: BaseException) -> str:
+    """Ringkasan environment + traceback, supaya error saat load model bisa didiagnosis."""
+    import platform
+    import traceback
+
+    lines = [f"python   : {platform.python_version()} ({platform.platform()})"]
+    for mod in ("joblib", "numpy", "sklearn", "pandas", "scipy"):
+        try:
+            m = __import__(mod)
+            lines.append(f"{mod:<9}: {getattr(m, '__version__', '?')}")
+        except Exception as me:
+            lines.append(f"{mod:<9}: TIDAK ADA / gagal import ({type(me).__name__}: {me})")
+
+    try:
+        from features.inference import DEFAULT_MODEL_PATH, DEFAULT_PREPROCESSOR_PATH
+
+        paths = (("model", DEFAULT_MODEL_PATH), ("preprocessor", DEFAULT_PREPROCESSOR_PATH))
+    except Exception as ie:
+        lines.append(f"features.inference: gagal import ({type(ie).__name__}: {ie})")
+        paths = ((
+            "model",
+            os.path.join(BASE_DIR, "models", "ensemble_model_enhanced.joblib"),
+        ), (
+            "preprocessor",
+            os.path.join(BASE_DIR, "models", "preprocessor_enhanced.joblib"),
+        ))
+
+    for label, path in paths:
+        if os.path.exists(path):
+            lines.append(f"{label:<9}: ada, {os.path.getsize(path) / 1e6:.1f} MB -> {path}")
+        else:
+            lines.append(f"{label:<9}: TIDAK ADA -> {path}")
+
+    lines.append("--- traceback ---")
+    lines.extend(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    return "\n".join(lines)
+
+
 # ====================== SIDEBAR ======================
 st.sidebar.header("⚙️ Mode")
 mode = st.sidebar.radio(
@@ -110,7 +148,9 @@ else:
             f"BLOCK ≥ 0.85 · explainer: {'aktif' if p.explainer else 'nonaktif'}"
         )
     except Exception as e:
-        st.sidebar.error(f"Gagal load model: {e}")
+        st.sidebar.error(f"Gagal load model: {type(e).__name__}: {e}")
+        with st.sidebar.expander("🔧 Diagnostik environment"):
+            st.code(load_diagnostics(e), language="text")
 
 if "history" not in st.session_state:
     st.session_state.history = []

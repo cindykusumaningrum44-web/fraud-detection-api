@@ -139,7 +139,20 @@ hf  https://huggingface.co/spaces/<user>/fraud_detection_api (fetch)
 hf  https://huggingface.co/spaces/<user>/fraud_detection_api (push)
 ```
 
-Remote yang ada cuma **Hugging Face** (`hf`), belum ada `origin` GitHub. Kalau kasusmu
+**Status sekarang (sudah beres):** remote GitHub sudah aktif dan repo sudah di-push.
+
+```bash
+$ git remote -v
+gh  https://github.com/cindykusumaningrum44-web/fraud-detection-api.git
+hf  https://huggingface.co/spaces/cindyy287/fraud_detection_api   # sudah tidak dipakai
+```
+
+Repo-nya **public**, jadi muncul langsung di dropdown Streamlit Cloud tanpa
+langkah *Grant access*.
+
+Kalau kamu memakai mesin/clone lain yang belum punya remote GitHub, tambahkan:
+
+Remote lama hanya **Hugging Face** (`hf`), belum ada GitHub. Kalau kasusmu
 sama, tambahkan:
 
 ```bash
