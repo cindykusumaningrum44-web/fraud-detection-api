@@ -143,9 +143,11 @@ else:
     try:
         p = load_predictor()
         st.sidebar.success("Model lokal siap")
+        from features.inference import HIGH_RISK
+
         st.sidebar.caption(
             f"threshold REVIEW ≥ {p.threshold:.2f} · "
-            f"BLOCK ≥ 0.85 · explainer: {'aktif' if p.explainer else 'nonaktif'}"
+            f"BLOCK ≥ {HIGH_RISK:.2f} · explainer: {'aktif' if p.explainer else 'nonaktif'}"
         )
     except Exception as e:
         st.sidebar.error(f"Gagal load model: {type(e).__name__}: {e}")

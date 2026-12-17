@@ -20,8 +20,17 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_MODEL_PATH = os.path.join(BASE_DIR, "models", "ensemble_model_enhanced.joblib")
 DEFAULT_PREPROCESSOR_PATH = os.path.join(BASE_DIR, "models", "preprocessor_enhanced.joblib")
 
-THRESHOLD = 0.6       # >= ini masuk REVIEW
-HIGH_RISK = 0.85      # >= ini langsung BLOCK
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+# Threshold bisa diatur tanpa ubah kode, mis. FRAUD_BLOCK_THRESHOLD=0.75.
+# Dasar pemilihannya lihat reports/evaluasi-model.md (kurva biaya pada data uji).
+THRESHOLD = _env_float("FRAUD_REVIEW_THRESHOLD", 0.6)   # >= ini masuk REVIEW
+HIGH_RISK = _env_float("FRAUD_BLOCK_THRESHOLD", 0.85)   # >= ini langsung BLOCK
 
 
 def decide(fraud_prob: float) -> str:
