@@ -30,7 +30,7 @@ def _env_float(name: str, default: float) -> float:
 
 # Thresholds come from env vars so tuning them does not need a code change,
 # e.g. FRAUD_BLOCK_THRESHOLD=0.75. The cost curve behind these defaults is in
-# artifacts/reports/evaluasi-model.html.
+# artifacts/reports/model-evaluation.html.
 THRESHOLD = _env_float("FRAUD_REVIEW_THRESHOLD", 0.6)   # at or above -> REVIEW
 HIGH_RISK = _env_float("FRAUD_BLOCK_THRESHOLD", 0.85)   # at or above -> BLOCK
 

@@ -9,6 +9,14 @@ from features.inference import FraudPredictor, THRESHOLD
 from schemas.request_schema import PredictRequest
 import observability
 
+# .env is optional; the defaults in this file work without it.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
 
 # ======================
 # PATH SETUP

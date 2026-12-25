@@ -1234,7 +1234,7 @@
     <script>
         // Base URL for Flask API - can be overridden at runtime via the header input.
         // NOTE: backend exposes `/predict` at the server root, not under /api
-        let API_BASE_URL = localStorage.getItem('API_BASE_URL') || 'http://localhost:5000';
+        let API_BASE_URL = localStorage.getItem('API_BASE_URL') || 'http://localhost:5001';
         
         // State management
         let currentUser = {
@@ -1300,7 +1300,7 @@
                     const val = (backendUrlInput && backendUrlInput.value || '').trim();
                     if (!val) {
                         localStorage.removeItem('API_BASE_URL');
-                        API_BASE_URL = 'http://localhost:5000';
+                        API_BASE_URL = 'http://localhost:5001';
                         showNotification('warning', 'Backend URL cleared — using localhost');
                         return;
                     }

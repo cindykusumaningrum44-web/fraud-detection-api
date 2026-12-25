@@ -9,11 +9,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      # Pin ke 3.12: numpy 2.2.6 / scipy 1.15.3 / scikit-learn 1.6.1 belum
-      # punya wheel untuk 3.14, dan unpickle model butuh versi yang sama.
-      - uses: actions/setup-python@v5
+      # Pinned to 3.12: numpy 2.2.6 / scipy 1.15.3 / scikit-learn 1.6.1 have no
+      # wheel for 3.14 yet, and unpickling the model needs the matching version.
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -21,15 +21,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
-      # Termasuk tests/test_integration.py, yang menyalakan app.py di subprocess
-      # dan menembak /predict beneran. Totalnya ~40 detik.
+      # Includes tests/test_integration.py, which starts app.py in a subprocess
+      # and really posts to /predict. The whole run is about 40 seconds.
       - name: Run test suite
         run: pytest -q
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build image
         run: docker build -t fraud-api:ci .
@@ -41,6 +41,6 @@ jobs:
             if curl -sf http://127.0.0.1:5001/health; then exit 0; fi
             sleep 2
           done
-          echo "container tidak pernah sehat, log terakhir:"
+          echo "container never became healthy, last log lines:"
           docker logs fraud-api
           exit 1

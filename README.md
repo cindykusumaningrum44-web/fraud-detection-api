@@ -36,6 +36,10 @@ python app.py                        # http://127.0.0.1:5001
 curl http://127.0.0.1:5001/health
 ```
 
+Settings come from environment variables. `cp .env.example .env` if you want a
+file for them, everything has a working default (thresholds, rate limit, request
+size, the API URL the UI points at).
+
 ## Request format
 
 `location` and `amount` are required. Everything else is optional: transaction
@@ -75,7 +79,7 @@ to edit code to tune them:
 | `FRAUD_BLOCK_THRESHOLD` | `0.85` | at or above this, decision is `BLOCK` |
 
 Below the review threshold the decision is `ALLOW`. The cost curve I used to
-pick these numbers is in `artifacts/reports/evaluasi-model.html`.
+pick these numbers is in `artifacts/reports/model-evaluation.html`.
 
 ## Tests
 
@@ -162,7 +166,7 @@ curl http://127.0.0.1:5001/metrics
 | `scripts/eval_model.py` | model evaluation on the real test data |
 | `artifacts/` | HTML evaluation reports |
 | `load_tests/` | locust file and the recorded run |
-| `frontend/`, `mobile/` | HTML/PWA frontend and a Capacitor scaffold, not maintained |
+| `frontend/`, `mobile/` | standalone HTML/PWA front-end for the API and a Capacitor scaffold. Streamlit is the deployed UI, this one is an alternative |
 
 ## Troubleshooting
 
