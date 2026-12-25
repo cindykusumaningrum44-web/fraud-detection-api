@@ -94,6 +94,38 @@ Load test with locust:
 locust -f load_tests/locustfile.py --host http://127.0.0.1:5001
 ```
 
+## Monitoring
+
+Every log line the API writes is one JSON object, so it can be shipped to any
+collector without a parser:
+
+```json
+{"ts": "2026-12-25T07:19:33Z", "level": "INFO", "logger": "fraud",
+ "msg": "fraud_decision", "fraud_probability": 0.4919, "decision": "ALLOW",
+ "threshold": 0.6, "latency_ms": 15.57, "amount": 250.0,
+ "location": "1", "took_ms": 16.08}
+```
+
+`GET /metrics` returns Prometheus text format. Written by hand in
+`observability.py` so there is no extra dependency:
+
+| Metric | Type | What it counts |
+|---|---|---|
+| `fraud_predictions_total{decision}` | counter | decisions per outcome |
+| `fraud_requests_rejected_total{reason}` | counter | 413, 429 and 422 before the model runs |
+| `fraud_request_duration_seconds` | histogram | handling time, buckets 10ms to 1s |
+| `fraud_model_loaded` | gauge | 1 when the model was loaded |
+| `fraud_uptime_seconds` | gauge | process age |
+
+Counters live in process memory, so they reset on restart, and each gunicorn
+worker keeps its own copy: `-w 2` means two independent sets that never see each
+other. That is fine for one container. If this ever runs on more than one
+replica, counting from the log lines is the way to go instead.
+
+```bash
+curl http://127.0.0.1:5001/metrics
+```
+
 ## Layout
 
 | Path | What it is |

@@ -7,6 +7,7 @@ from flask import Flask, request, jsonify
 
 from features.inference import FraudPredictor, THRESHOLD
 from schemas.request_schema import PredictRequest
+import observability
 
 
 # ======================
@@ -25,10 +26,8 @@ app = Flask(__name__)
 # ======================
 # LOGGING
 # ======================
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+# JSON satu baris per event, lihat observability.py
+observability.setup_logging()
 
 
 # ======================
@@ -94,6 +93,16 @@ model = predictor.model
 # ======================
 # HEALTH CHECK
 # ======================
+@app.route("/metrics", methods=["GET"])
+def metrics():
+    # Format teks Prometheus, sengaja tanpa dependency tambahan.
+    return (
+        observability.render_metrics(model_loaded=model is not None),
+        200,
+        {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"},
+    )
+
+
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({
@@ -110,16 +119,17 @@ def health():
 # ======================
 @app.route("/predict", methods=["POST"])
 def predict():
-    print('predict terjaslani')
     start_time = time.time()
 
     # ---------- REQUEST SIZE ----------
     if request.content_length and request.content_length > MAX_REQUEST_SIZE:
+        observability.record_reject("payload_too_large")
         return jsonify({"error": "Request too large"}), 413
 
     # ---------- RATE LIMIT ----------
     client_ip = request.remote_addr or "unknown"
     if is_rate_limited(client_ip):
+        observability.record_reject("rate_limited")
         return jsonify({"error": "Too many requests"}), 429
 
     # ---------- PARSE & VALIDATE ----------
@@ -127,8 +137,8 @@ def predict():
         payload = request.get_json()
         req = PredictRequest(**payload)
         data = req.model_dump()
-        logging.info("Request valid: %s", data)
     except Exception as e:
+        observability.record_reject("invalid_schema")
         return jsonify({
             "error": "Invalid request schema",
             "detail": str(e)
@@ -151,19 +161,23 @@ def predict():
     try:
         result = predictor.predict(data)
     except Exception as e:
-        logging.error(f"Predict error: {e}")
+        observability.log_event("predict_error", error=str(e))
         return jsonify({
             "error": "Preprocessing or prediction error",
             "detail": str(e)
         }), 500
 
-    logging.info({
-        "event": "fraud_decision",
-        "fraud_probability": result["fraud_probability"],
-        "decision": result["decision"],
-        "threshold": THRESHOLD,
-        "latency_ms": result["latency_ms"]
-    })
+    observability.record_decision(result["decision"], result["latency_ms"])
+    observability.log_event(
+        "fraud_decision",
+        fraud_probability=result["fraud_probability"],
+        decision=result["decision"],
+        threshold=THRESHOLD,
+        latency_ms=result["latency_ms"],
+        amount=data.get("amount"),
+        location=str(data.get("location")),
+        took_ms=round((time.time() - start_time) * 1000, 2),
+    )
 
     return jsonify(result)
 
