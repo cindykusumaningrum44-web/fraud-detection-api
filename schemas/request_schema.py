@@ -1,10 +1,10 @@
 # schemas/request_schema.py
 """
-Schema request untuk /predict.
+Request schema for /predict.
 
-Hanya `location` dan `amount` yang wajib. Field lain opsional; kalau tidak
-dikirim, `features/feature_builder.py` akan memakai default yang aman
-(sebelumnya semua fitur diisi 0, sekarang bisa diisi nyata dari UI).
+Only `location` and `amount` are required. Everything else is optional; fields
+you leave out get a safe default from `features/feature_builder.py` (the old
+behaviour was to fill every feature with 0, now the UI can send real values).
 """
 
 from typing import Optional, Union
@@ -13,17 +13,17 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class PredictRequest(BaseModel):
-    # ---------- wajib ----------
-    location: Union[int, str] = Field(..., description="ID lokasi atau nama state")
-    amount: float = Field(..., description="Jumlah nominal transaksi")
+    # ---------- required ----------
+    location: Union[int, str] = Field(..., description="location id or state name")
+    amount: float = Field(..., description="transaction amount")
 
-    # ---------- transaksi (opsional) ----------
+    # ---------- transaction (optional) ----------
     transaction_type: Optional[str] = Field(None, description="purchase / refund")
     transaction_category: Optional[str] = Field(None, description="food_dining, grocery_pos, ...")
     hour_of_day: Optional[int] = Field(None, ge=0, le=23)
     day_of_week: Optional[int] = Field(None, ge=0, le=6)
 
-    # ---------- customer (opsional) ----------
+    # ---------- customer (optional) ----------
     customer_lat: Optional[float] = None
     customer_long: Optional[float] = None
     customer_city_population: Optional[float] = Field(None, ge=0)
@@ -36,13 +36,13 @@ class PredictRequest(BaseModel):
     customer_place_name: Optional[str] = None
     customer_zip_code: Optional[str] = None
 
-    # ---------- merchant (opsional) ----------
+    # ---------- merchant (optional) ----------
     merchant_id: Optional[float] = None
     merchant_name: Optional[str] = None
     merchant_lat: Optional[float] = None
     merchant_long: Optional[float] = None
 
-    # ---------- agregat training (opsional) ----------
+    # ---------- aggregates from the training data (optional) ----------
     fraud_rate_by_location: Optional[float] = Field(None, ge=0, le=1)
     mean_amount_by_location: Optional[float] = Field(None, ge=0)
 
@@ -50,16 +50,16 @@ class PredictRequest(BaseModel):
     @classmethod
     def amount_must_be_positive(cls, v):
         if v <= 0:
-            raise ValueError("amount harus > 0")
+            raise ValueError("amount must be > 0")
         return v
 
     @field_validator("location")
     @classmethod
     def location_must_be_valid(cls, v):
         if isinstance(v, bool):
-            raise ValueError("location tidak valid")
+            raise ValueError("location is not valid")
         if isinstance(v, int) and v < 0:
-            raise ValueError("location harus >= 0")
+            raise ValueError("location must be >= 0")
         if isinstance(v, str) and not v.strip():
-            raise ValueError("location tidak boleh kosong")
+            raise ValueError("location must not be empty")
         return v

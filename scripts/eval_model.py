@@ -1,4 +1,4 @@
-"""Evaluasi model pada fraudTest.csv (data yang TIDAK dipakai training)."""
+"""Evaluate the model on fraudTest.csv, the split that was not used for training."""
 
 import joblib
 import numpy as np
@@ -13,7 +13,7 @@ SEED = 42
 df = pd.read_csv("data/fraudTest.csv")
 print(f"total baris test: {len(df):,} | fraud rate: {df['is_fraud'].mean():.4%}")
 
-# sampel acak (stratified agar fraud cukup banyak untuk metrik recall)
+# random sample, stratified so there are enough fraud rows for recall to mean something
 fraud = df[df.is_fraud == 1]
 legit = df[df.is_fraud == 0].sample(frac=1 / max(1, len(df[df.is_fraud == 0]) / (N_SAMPLE - len(fraud))), random_state=SEED)
 sample = pd.concat([fraud, legit]).sample(frac=1, random_state=SEED).reset_index(drop=True)
@@ -51,7 +51,8 @@ pre = joblib.load(DEFAULT_PREPROCESSOR_PATH)
 model = joblib.load("models/ensemble_model_enhanced.joblib")
 p = model.predict_proba(pre.transform(X))[:, 1]
 y = sample.is_fraud.to_numpy()
-# bobot agar prevalensi efektif = prevalensi data asli (0.386%), bukan 8.58% sampel
+# weights so the effective prevalence matches the real data (0.386%) instead of
+# the 8.58% the sample happens to contain
 n_legit_all = int((df.is_fraud == 0).sum())
 n_legit_smp = int((sample.is_fraud == 0).sum())
 w = np.where(y == 1, 1.0, n_legit_all / max(1, n_legit_smp))

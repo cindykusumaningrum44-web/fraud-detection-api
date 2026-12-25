@@ -1,17 +1,17 @@
 """
-Streamlit dashboard untuk Fraud Detection.
+Streamlit dashboard for fraud detection.
 
-Dua mode, pilih di sidebar:
+Two modes, pick one in the sidebar:
 
-1. DIRECT (default) — model .joblib di-load langsung di proses Streamlit.
-   Tidak butuh Flask, tidak butuh Hugging Face. Cukup:
+1. DIRECT (default) - the .joblib model is loaded inside the Streamlit process.
+   No Flask, no Hugging Face. All you need:
        streamlit run streamlit_app.py
 
-2. API FLASK — Streamlit memanggil HTTP POST /predict ke app.py.
+2. API FLASK - Streamlit sends HTTP POST /predict to app.py.
        python app.py                     # terminal 1
        streamlit run streamlit_app.py    # terminal 2
 
-Keduanya memakai logika yang sama (features/inference.py), jadi hasil identik.
+Both use the same logic in features/inference.py, so the result is identical.
 """
 
 import json
@@ -32,7 +32,7 @@ st.set_page_config(page_title="Fraud Detection", page_icon="🛡️", layout="wi
 # ====================== LOADERS ======================
 @st.cache_resource(show_spinner="Memuat model...")
 def load_predictor():
-    """Mode direct: load model sekali per sesi Streamlit."""
+    """Direct mode: load the model once per Streamlit session."""
     from features.inference import FraudPredictor
 
     return FraudPredictor.from_default_paths()
@@ -76,7 +76,7 @@ def predict_direct(payload):
 
 
 def load_diagnostics(exc: BaseException) -> str:
-    """Ringkasan environment + traceback, supaya error saat load model bisa didiagnosis."""
+    """Environment summary plus traceback, so a model load failure can be diagnosed."""
     import platform
     import traceback
 
@@ -86,14 +86,14 @@ def load_diagnostics(exc: BaseException) -> str:
             m = __import__(mod)
             lines.append(f"{mod:<9}: {getattr(m, '__version__', '?')}")
         except Exception as me:
-            lines.append(f"{mod:<9}: TIDAK ADA / gagal import ({type(me).__name__}: {me})")
+            lines.append(f"{mod:<9}: MISSING / import failed ({type(me).__name__}: {me})")
 
     try:
         from features.inference import DEFAULT_MODEL_PATH, DEFAULT_PREPROCESSOR_PATH
 
         paths = (("model", DEFAULT_MODEL_PATH), ("preprocessor", DEFAULT_PREPROCESSOR_PATH))
     except Exception as ie:
-        lines.append(f"features.inference: gagal import ({type(ie).__name__}: {ie})")
+        lines.append(f"features.inference: import failed ({type(ie).__name__}: {ie})")
         paths = ((
             "model",
             os.path.join(BASE_DIR, "models", "ensemble_model_enhanced.joblib"),
@@ -104,9 +104,9 @@ def load_diagnostics(exc: BaseException) -> str:
 
     for label, path in paths:
         if os.path.exists(path):
-            lines.append(f"{label:<9}: ada, {os.path.getsize(path) / 1e6:.1f} MB -> {path}")
+            lines.append(f"{label:<9}: found, {os.path.getsize(path) / 1e6:.1f} MB -> {path}")
         else:
-            lines.append(f"{label:<9}: TIDAK ADA -> {path}")
+            lines.append(f"{label:<9}: MISSING -> {path}")
 
     lines.append("--- traceback ---")
     lines.extend(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -116,10 +116,10 @@ def load_diagnostics(exc: BaseException) -> str:
 # ====================== SIDEBAR ======================
 st.sidebar.header("⚙️ Mode")
 mode = st.sidebar.radio(
-    "Sumber prediksi",
-    ["Direct (model lokal)", "API Flask"],
+    "Prediction source",
+    ["Direct (local model)", "API Flask"],
     index=0,
-    help="Direct = tanpa Flask/Hugging Face. API = lewat app.py.",
+    help="Direct = no Flask, no Hugging Face. API = through app.py.",
 )
 
 api_url = DEFAULT_API_URL
@@ -131,27 +131,27 @@ if mode == "API Flask":
         st.sidebar.success("API online")
         st.sidebar.json(info)
     else:
-        st.sidebar.error("API tidak terjangkau")
+        st.sidebar.error("API is unreachable")
         st.sidebar.caption(str(info))
         st.sidebar.info(
-            "Mode **API Flask** butuh server `app.py` yang hidup terpisah " +
-            "(port 5001). Server itu tidak ikut ter-deploy di Streamlit " +
-            "Cloud, jadi di sini pakai **Direct (model lokal)**.\n\n" +
-            "Untuk mode API, jalankan di terminal: `python app.py`"
+            "**API Flask** mode needs `app.py` running separately " +
+            "(port 5001). That server is not deployed to Streamlit " +
+            "Cloud, so use **Direct (local model)** there.\n\n" +
+            "For API mode, run this in a terminal: `python app.py`"
         )
 else:
     try:
         p = load_predictor()
-        st.sidebar.success("Model lokal siap")
+        st.sidebar.success("Local model ready")
         from features.inference import HIGH_RISK
 
         st.sidebar.caption(
             f"threshold REVIEW ≥ {p.threshold:.2f} · "
-            f"BLOCK ≥ {HIGH_RISK:.2f} · explainer: {'aktif' if p.explainer else 'nonaktif'}"
+            f"BLOCK ≥ {HIGH_RISK:.2f} · explainer: {'active' if p.explainer else 'inactive'}"
         )
     except Exception as e:
-        st.sidebar.error(f"Gagal load model: {type(e).__name__}: {e}")
-        with st.sidebar.expander("🔧 Diagnostik environment"):
+        st.sidebar.error(f"Model failed to load: {type(e).__name__}: {e}")
+        with st.sidebar.expander("🔧 Environment diagnostics"):
             st.code(load_diagnostics(e), language="text")
 
 if "history" not in st.session_state:
@@ -162,7 +162,7 @@ if "history" not in st.session_state:
 CATS = load_categories()
 
 
-def cat_select(label, field, default_index=0, help=None, empty_label="(kosong)"):
+def cat_select(label, field, default_index=0, help=None, empty_label="(empty)"):
     options = [empty_label] + CATS.get(field, [])
     idx = default_index if default_index < len(options) else 0
     value = st.selectbox(label, options, index=idx, help=help)
@@ -171,26 +171,27 @@ def cat_select(label, field, default_index=0, help=None, empty_label="(kosong)")
 
 st.title("🛡️ Fraud Detection Dashboard")
 st.caption(
-    "Mode direct: Streamlit → model lokal. Mode API: Streamlit → Flask `/predict`."
+    "Direct mode: Streamlit → local model. API mode: Streamlit → Flask `/predict`."
 )
 
 with st.form("predict_form"):
     tab_trx, tab_cust, tab_merch, tab_adv = st.tabs(
-        ["💳 Transaksi", "👤 Customer", "🏪 Merchant", "🔧 Lanjutan"]
+        ["💳 Transaction", "👤 Customer", "🏪 Merchant", "🔧 Advanced"]
     )
 
     with tab_trx:
         c1, c2 = st.columns(2)
-        loc_opts = ["(pakai ID angka)"] + CATS.get("location", [])
-        # index=1: default ke state nyata, bukan "(pakai ID angka)", supaya
-        # fitur location benar-benar terisi (kalau kosong model kehilangan sinyal).
+        loc_opts = ["(use numeric ID)"] + CATS.get("location", [])
+        # index=1: default to a real state instead of "(use numeric ID)", so the
+        # location feature is actually filled in. Left empty, the model loses that
+        # signal altogether.
         loc_choice = c1.selectbox(
             "Location",
             loc_opts,
             index=1 if len(loc_opts) > 1 else 0,
-            help="Pilih nama state lengkap (Alabama, New York, ...)",
+            help="Pick the full state name (Alabama, New York, ...)",
         )
-        if loc_choice == "(pakai ID angka)":
+        if loc_choice == "(use numeric ID)":
             location = c1.number_input("Location ID", min_value=0, value=1, step=1)
         else:
             location = loc_choice
@@ -205,10 +206,10 @@ with st.form("predict_form"):
                 "Transaction category", "transaction_category", 2
             )
         with c4:
-            use_now = st.checkbox("Pakai jam & hari ini", value=True)
+            use_now = st.checkbox("Use current hour and day", value=True)
             if use_now:
                 hour_of_day = day_of_week = None
-                st.caption("hour_of_day / day_of_week diambil dari waktu sekarang")
+                st.caption("hour_of_day / day_of_week come from the current time")
             else:
                 hour_of_day = st.slider("Hour of day", 0, 23, 12)
                 day_of_week = st.selectbox(
@@ -216,7 +217,7 @@ with st.form("predict_form"):
                     options=list(range(7)),
                     index=0,
                     format_func=lambda i: [
-                        "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"
+                        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
                     ][i],
                 )
 
@@ -224,26 +225,26 @@ with st.form("predict_form"):
         c1, c2, c3 = st.columns(3)
         age = c1.number_input("Age", min_value=0, max_value=120, value=40, step=1)
         customer_gender = c2.selectbox(
-            "Gender", ["(kosong)"] + CATS.get("customer_gender", []), index=0
+            "Gender", ["(empty)"] + CATS.get("customer_gender", []), index=0
         )
-        customer_gender = None if customer_gender == "(kosong)" else customer_gender
+        customer_gender = None if customer_gender == "(empty)" else customer_gender
         customer_job = c3.selectbox(
-            "Job", ["(kosong)"] + CATS.get("customer_job", []), index=0
+            "Job", ["(empty)"] + CATS.get("customer_job", []), index=0
         )
-        customer_job = None if customer_job == "(kosong)" else customer_job
+        customer_job = None if customer_job == "(empty)" else customer_job
 
         c4, c5, c6 = st.columns(3)
         customer_place_name = c4.selectbox(
-            "Place name", ["(kosong)"] + CATS.get("customer_place_name", []), index=0
+            "Place name", ["(empty)"] + CATS.get("customer_place_name", []), index=0
         )
         customer_place_name = (
-            None if customer_place_name == "(kosong)" else customer_place_name
+            None if customer_place_name == "(empty)" else customer_place_name
         )
         customer_zip_code = c5.selectbox(
-            "Zip code", ["(kosong)"] + CATS.get("customer_zip_code", []), index=0
+            "Zip code", ["(empty)"] + CATS.get("customer_zip_code", []), index=0
         )
         customer_zip_code = (
-            None if customer_zip_code == "(kosong)" else customer_zip_code
+            None if customer_zip_code == "(empty)" else customer_zip_code
         )
         customer_city_population = c6.number_input(
             "City population", min_value=0, value=5000, step=1000
@@ -263,7 +264,7 @@ with st.form("predict_form"):
         c10, c11 = st.columns(2)
         customer_lat = c10.number_input(
             "Customer lat", value=34.05, step=0.01, format="%.4f",
-            help="0 = tidak diketahui (distance jadi 0)",
+            help="0 = unknown, the distance then becomes 0",
         )
         customer_long = c11.number_input(
             "Customer long", value=-118.24, step=0.01, format="%.4f"
@@ -272,9 +273,9 @@ with st.form("predict_form"):
     with tab_merch:
         c1, c2 = st.columns(2)
         merchant_name = c1.selectbox(
-            "Merchant name", ["(kosong)"] + CATS.get("merchant_name", []), index=0
+            "Merchant name", ["(empty)"] + CATS.get("merchant_name", []), index=0
         )
-        merchant_name = None if merchant_name == "(kosong)" else merchant_name
+        merchant_name = None if merchant_name == "(empty)" else merchant_name
         merchant_id = c2.number_input("Merchant ID", min_value=0.0, value=500.0, step=1.0)
 
         c3, c4 = st.columns(2)
@@ -287,8 +288,8 @@ with st.form("predict_form"):
 
     with tab_adv:
         st.caption(
-            "Agregat dari data training (opsional). Kalau 0, fitur turunan seperti "
-            "amount_deviation_from_location_mean tidak dihitung."
+            "Aggregates from the training data (optional). Left at 0, derived "
+            "features such as amount_deviation_from_location_mean stay empty."
         )
         c1, c2 = st.columns(2)
         fraud_rate_by_location = c1.number_input(
@@ -299,7 +300,7 @@ with st.form("predict_form"):
             "Mean amount by location", min_value=0.0, value=0.0, step=10.0
         )
 
-    submitted = st.form_submit_button("🔍 Cek Transaksi", width="stretch")
+    submitted = st.form_submit_button("🔍 Check Transaction", width="stretch")
 
 
 # ====================== PREDICT ======================
@@ -333,11 +334,11 @@ if submitted:
     res = None
     if mode == "API Flask" and not api_ok:
         st.error(
-            f"API Flask di `{api_url}` tidak terjangkau, jadi prediksi tidak " +
-            "dijalankan. Mode ini butuh server `app.py` yang berjalan terpisah " +
-            "— server itu **tidak** ikut ter-deploy di Streamlit Cloud.\n\n" +
-            "Pakai **Direct (model lokal)** di sidebar, atau jalankan " +
-            "`python app.py` lalu isi Base URL yang benar."
+            f"API Flask at `{api_url}` is unreachable, so no prediction was made. " +
+            "This mode needs `app.py` running separately, and that server is **not** " +
+            "part of the Streamlit Cloud deployment.\n\n" +
+            "Switch to **Direct (local model)** in the sidebar, or run " +
+            "`python app.py` and point the Base URL at it."
         )
     else:
         try:
@@ -346,7 +347,7 @@ if submitted:
             else:
                 res = predict_direct(payload)
         except Exception as e:
-            st.error(f"Prediksi gagal: {e}")
+            st.error(f"Prediction failed: {e}")
             res = None
 
     if res:
@@ -356,42 +357,42 @@ if submitted:
         calib = res.get("calibrated_probability")
         if calib is None:
             m1, m2, m3 = st.columns(3)
-            m1.metric("Risk Score", f"{prob:.2%}", help="Skor model mentah (0-1)")
+            m1.metric("Risk Score", f"{prob:.2%}", help="Raw model score (0-1)")
             m2.metric("Decision", decision)
             m3.metric("Latency", f"{res.get('latency_ms', 0)} ms")
         else:
             m1, m2, m3, m4 = st.columns(4)
             m1.metric(
-                "Estimasi peluang fraud",
+                "Estimated fraud probability",
                 f"{calib:.2%}",
-                help="Terkalibrasi pada data uji: 2,1% berarti dari 100 transaksi "
-                "serisiko ini, ~2 memang fraud.",
+                help="Calibrated on the test split: 2.1% means about 2 of 100 "
+                "transactions this risky really were fraud.",
             )
-            m2.metric("Risk Score", f"{prob:.2%}", help="Skor model mentah, dipakai untuk keputusan")
+            m2.metric("Risk Score", f"{prob:.2%}", help="Raw model score, this drives the decision")
             m3.metric("Decision", decision)
             m4.metric("Latency", f"{res.get('latency_ms', 0)} ms")
 
         if decision == "BLOCK":
-            st.error("🚫 BLOCK — transaksi ditolak")
+            st.error("🚫 BLOCK — transaction declined")
         elif decision == "REVIEW":
-            st.warning("⚠️ REVIEW — perlu pengecekan manual")
+            st.warning("⚠️ REVIEW — needs a manual check")
         else:
-            st.success("✅ ALLOW — transaksi aman")
+            st.success("✅ ALLOW — looks fine")
 
         st.progress(min(max(prob, 0.0), 1.0))
 
         factors = res.get("top_factors") or []
         if factors:
-            st.subheader("🔎 Faktor paling berpengaruh")
+            st.subheader("🔎 Strongest factors")
             rows = [
                 {
-                    "Fitur": f["feature"],
-                    "Nilai": f.get("value"),
-                    "Arah": "🔺 menaikkan risiko"
+                    "Feature": f["feature"],
+                    "Value": f.get("value"),
+                    "Direction": "🔺 raises risk"
                     if f["direction"] == "increases_risk"
-                    else "🔻 menurunkan risiko",
-                    "Porsi pengaruh": float(f["share"]),
-                    "Kontribusi": float(f["contribution"]),
+                    else "🔻 lowers risk",
+                    "Share": float(f["share"]),
+                    "Contribution": float(f["contribution"]),
                 }
                 for f in factors
             ]
@@ -400,21 +401,21 @@ if submitted:
                 width="stretch",
                 hide_index=True,
                 column_config={
-                    "Porsi pengaruh": st.column_config.ProgressColumn(
-                        "Porsi pengaruh", min_value=0.0, max_value=1.0, format="%.1f%%"
+                    "Share": st.column_config.ProgressColumn(
+                        "Share", min_value=0.0, max_value=1.0, format="%.1f%%"
                     ),
-                    "Kontribusi": st.column_config.NumberColumn(format="%.4f"),
+                    "Contribution": st.column_config.NumberColumn(format="%.4f"),
                 },
             )
             st.bar_chart(
-                [{"Fitur": f["feature"], "Kontribusi": float(f["contribution"])} for f in factors],
-                x="Fitur",
-                y="Kontribusi",
+                [{"Feature": f["feature"], "Contribution": float(f["contribution"])} for f in factors],
+                x="Feature",
+                y="Contribution",
                 horizontal=True,
             )
             st.caption(res.get("explanation_note", ""))
 
-        with st.expander("Payload terkirim & raw response"):
+        with st.expander("Request sent & raw response"):
             st.json({"request": payload, "response": res})
 
         st.session_state.history.insert(
@@ -430,8 +431,8 @@ if submitted:
         )
 
 if st.session_state.history:
-    st.subheader("📜 Riwayat prediksi (sesi ini)")
+    st.subheader("📜 Prediction history (this session)")
     st.dataframe(st.session_state.history, width="stretch", hide_index=True)
-    if st.button("Hapus riwayat"):
+    if st.button("Clear history"):
         st.session_state.history = []
         st.rerun()

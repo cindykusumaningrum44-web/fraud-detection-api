@@ -26,7 +26,7 @@ app = Flask(__name__)
 # ======================
 # LOGGING
 # ======================
-# JSON satu baris per event, lihat observability.py
+# one JSON line per event, see observability.py
 observability.setup_logging()
 
 
@@ -36,8 +36,8 @@ observability.setup_logging()
 API_KEY = os.getenv("FRAUD_API_KEY")
 MAX_REQUEST_SIZE = int(os.getenv("FRAUD_MAX_REQUEST_SIZE", "10000"))  # 10 KB
 
-# 30 request per 60 detik per IP. Naikkan (atau set 0 buat mematikan) waktu
-# load test, kalau tidak semua request akan kena 429 dari localhost.
+# 30 requests per 60 seconds per IP. Raise it (or set it to 0 to turn it off)
+# before a load test, otherwise every localhost request gets a 429.
 RATE_LIMIT = int(os.getenv("FRAUD_RATE_LIMIT", "30"))
 RATE_LIMIT_WINDOW = int(os.getenv("FRAUD_RATE_LIMIT_WINDOW", "60"))
 
@@ -90,8 +90,8 @@ def check_api_key():
 # ======================
 # LOAD MODEL & PREPROCESSOR
 # ======================
-# Logika prediksi ada di features/inference.py supaya sama persis dengan
-# Streamlit mode direct (tanpa HTTP).
+# The prediction logic lives in features/inference.py so the result matches
+# the Streamlit direct mode, which does not go through HTTP.
 predictor = FraudPredictor.from_default_paths()
 model = predictor.model
 
@@ -101,7 +101,7 @@ model = predictor.model
 # ======================
 @app.route("/metrics", methods=["GET"])
 def metrics():
-    # Format teks Prometheus, sengaja tanpa dependency tambahan.
+    # Prometheus text format, no extra dependency on purpose.
     return (
         observability.render_metrics(model_loaded=model is not None),
         200,

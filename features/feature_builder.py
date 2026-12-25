@@ -9,7 +9,7 @@ import pandas as pd
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREPROCESSOR_PATH = os.path.join(BASE_DIR, "models", "preprocessor_enhanced.joblib")
 
-# DAFTAR KOLOM SESUAI TRAINING (URUTAN WAJIB)
+# COLUMN ORDER FROM TRAINING, THE ORDER IS NOT OPTIONAL
 FEATURE_COLUMNS = [
     "location",
     "amount",
@@ -44,7 +44,7 @@ FEATURE_COLUMNS = [
 
 
 def _num(value: Any, default: float = 0.0) -> float:
-    """Ambil angka dari input apa pun; None/''/NaN -> default."""
+    """Read a number from any input shape; None / '' / NaN falls back to default."""
     if value is None:
         return default
     if isinstance(value, str):
@@ -60,10 +60,11 @@ def _num(value: Any, default: float = 0.0) -> float:
     return value
 
 
-# Nama state lengkap <-> abbrev. Model dilatih dengan NAMA LENGKAP
-# (notebook: df['location'] = df['state'].map(us_reverse)). Kalau app mengirim
-# "NY" mentah, OneHotEncoder tidak mengenalnya (handle_unknown='ignore') dan
-# SEMUA fitur kategorikal jadi nol -> prediksi konstan untuk semua input.
+# Full state name <-> abbreviation. The model was trained on FULL NAMES
+# (notebook: df['location'] = df['state'].map(us_reverse)). Sending a raw "NY"
+# means OneHotEncoder has never seen it (handle_unknown='ignore'), every
+# categorical feature is zero and the prediction comes out the same for any
+# input. So map it here.
 _ABBREV_TO_STATE = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
     "CA": "California", "CO": "Colorado", "CT": "Connecticut",
@@ -87,11 +88,12 @@ _ABBREV_TO_STATE = {
 
 
 def _cat(value: Any) -> str:
-    """Kategori -> string, kosong -> 'nan'.
+    """Category to string, empty becomes 'nan'.
 
-    Training memakai `astype(str)` pada kolom kategorikal, jadi NaN di sana
-    menjadi string 'nan' dan 'nan' terdaftar sebagai kategori OneHotEncoder.
-    Mengirim np.nan di sini membuat fitur kategorikal tidak cocok = nol semua.
+    Training ran `astype(str)` on the categorical columns, so NaN there became
+    the string 'nan' and 'nan' is a real OneHotEncoder category. Sending
+    np.nan from here would mismatch every categorical feature and zero them
+    all out.
     """
     if value is None:
         return "nan"
@@ -102,7 +104,7 @@ def _cat(value: Any) -> str:
 
 
 def _num_opt(value: Any) -> float:
-    """Angka, atau NaN kalau field tidak diisi (= tidak diketahui)."""
+    """A number, or NaN when the field was not sent (which means unknown)."""
     if value is None:
         return float("nan")
     if isinstance(value, str) and not value.strip():
@@ -111,16 +113,16 @@ def _num_opt(value: Any) -> float:
 
 
 def _ratio_opt(num: float, den: float) -> float:
-    """Rasio; NaN kalau salah satu tidak diketahui."""
+    """A ratio, NaN when either side is unknown."""
     if pd.isna(num) or pd.isna(den):
         return float("nan")
     return float(num) / float(den) if den else 0.0
 
 
 def _location(value: Any) -> str:
-    """Samakan format lokasi dengan data training: nama state lengkap."""
+    """Normalise location to the training format: the full state name."""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return "nan"  # ID angka tidak ada padanannya di training
+        return "nan"  # numeric ids have no counterpart in the training data
     text = _cat(value)
     if text == "nan":
         return "nan"
@@ -148,11 +150,11 @@ def _ratio(num: float, den: float) -> float:
 
 def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
     """
-    Bentuk 1 baris DataFrame dengan 29 fitur sesuai urutan training.
+    Build one row with the 29 features in training order.
 
-    Fitur yang dikirim dipakai apa adanya; fitur turunan (distance, rasio,
-    amount_per_city_pop, deviasi) dihitung di sini. Yang tidak dikirim
-    diisi default aman (0 / np.nan / waktu sekarang).
+    Features that were sent are used as they are. Derived ones (distance, the
+    ratios, amount_per_city_pop, the deviation) are computed here. Anything
+    missing gets a safe default: 0, np.nan, or the current time.
     """
 
     now = datetime.now()
@@ -171,7 +173,7 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
 
     mean_amount_loc = _num_opt(input_data.get("mean_amount_by_location"))
 
-    # jarak hanya dihitung kalau koordinat benar-benar diisi
+    # only compute the distance when the coordinates are actually there
     has_coords = not any(
         pd.isna(v) for v in (customer_lat, customer_long, merchant_lat, merchant_long)
     )
@@ -234,11 +236,11 @@ def build_features(input_data: Dict[str, Any]) -> pd.DataFrame:
 
     df = pd.DataFrame([feature_dict])
 
-    # PASTIKAN URUTAN KOLOM SESUAI TRAINING
+    # the column order must match training
     df = df[FEATURE_COLUMNS]
 
-    # Catatan: nilai NaN di sini SENGAJA. num_pipeline di preprocessor berisi
-    # SimpleImputer(strategy='mean') hasil training, jadi NaN otomatis diisi
-    # rata-rata training (z = 0, netral). Kalau diisi 0 mentah, fitur seperti
-    # avg_amount_per_transaction jadi z = -67 dan menenggelamkan sinyal lain.
+    # NaN here is deliberate. The num_pipeline in the preprocessor carries a
+    # SimpleImputer(strategy='mean') fitted during training, so NaN ends up as
+    # the training mean (z = 0, neutral). Filling in a raw 0 instead would turn
+    # avg_amount_per_transaction into z = -67 and drown out every other signal.
     return df

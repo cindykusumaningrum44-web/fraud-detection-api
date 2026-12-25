@@ -48,7 +48,7 @@ def test_predict_integration():
         assert 0.0 <= j["fraud_probability"] <= 1.0
         assert j["decision"] in {"ALLOW", "REVIEW", "BLOCK"}
         assert "latency_ms" in j
-        # penjelasan ikut terkirim
+        # the explanation comes back with the response
         assert isinstance(j.get("top_factors"), list)
         for f in j["top_factors"]:
             assert {"feature", "contribution", "share", "direction"} <= set(f)

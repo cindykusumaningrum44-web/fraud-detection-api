@@ -1,22 +1,25 @@
 """
-Explainer sederhana untuk Fraud Detection API.
+A small explainer for the fraud detection API.
 
-Tujuan: memberi tahu fitur mana yang paling mendorong / menahan skor fraud
-untuk SATU transaksi, tanpa menambah dependency baru (tanpa SHAP).
+It answers one question: which features pushed the fraud score up or held it
+down for a single transaction. No new dependency, so no SHAP.
 
-Metode: "signed importance x standardized deviation" (aproksimasi orde-1).
+Method: signed importance times standardized deviation, a first order
+approximation.
 
     contrib_j = importance_j * z_j * sign(coef_logreg_j)
 
-- z_j  = nilai fitur setelah ColumnTransformer (fitur numerik sudah di-StandardScaler,
-         jadi z_j = berapa standar deviasi nilai ini dari rata-rata training).
-- importance_j = rata-rata berbobot (sesuai weights VotingClassifier) dari
-         feature_importances_ (RF, GB) dan |coef| (LogReg), dinormalisasi.
-- sign diambil dari koefisien LogisticRegression (satu-satunya komponen ensemble
-   yang punya arah eksplisit).
+- z_j is the feature value after the ColumnTransformer. Numeric features are
+  already StandardScaler'd, so z_j is how many standard deviations this value
+  sits from the training mean.
+- importance_j is the weighted mean (using the VotingClassifier weights) of
+  feature_importances_ from RF and GB and |coef| from LogReg, normalised.
+- sign comes from the LogisticRegression coefficients, the only ensemble member
+  with an explicit direction.
 
-Ini BUKAN SHAP / causal attribution. Arah & besarannya aproksimasi linear,
-cukup untuk menjelaskan "kenapa transaksi ini dicurigai" di dashboard.
+This is not SHAP and not causal attribution. Direction and size are a linear
+approximation, good enough to say why a transaction looks suspicious on the
+dashboard.
 """
 
 from typing import Dict, List
@@ -25,13 +28,14 @@ import numpy as np
 
 
 METHOD_NOTE = (
-    "Perkiraan orde-1: importance global x simpangan nilai dari rata-rata "
-    "training, arah dari koefisien LogisticRegression. Bukan SHAP."
+    "First order approximation: global importance times deviation from the "
+    "training mean, direction from the LogisticRegression coefficients. "
+    "Not SHAP."
 )
 
 
 def _dense(x) -> np.ndarray:
-    """Ubah output ColumnTransformer (bisa sparse) jadi ndarray 1D."""
+    """Turn ColumnTransformer output (possibly sparse) into a 1D ndarray."""
     if hasattr(x, "toarray"):
         x = x.toarray()
     return np.asarray(x, dtype=float).ravel()
@@ -46,7 +50,7 @@ class RiskExplainer:
         self.parent = self._build_parent_map()
         self.importance, self.coef_sign = self._build_importance()
 
-    # ---------- mapping transformed index -> kolom asli ----------
+    # ---------- map transformed index back to the original column ----------
     def _build_parent_map(self) -> List[str]:
         parent: List[str] = [None] * len(self.feature_names)
         blocks = {name: (trans, cols) for name, trans, cols in self.preprocessor.transformers_}
@@ -76,13 +80,13 @@ class RiskExplainer:
                     if sl.start + offset < sl.stop:
                         parent[sl.start + offset] = str(col)
 
-        # fallback: pakai nama hasil get_feature_names_out
+        # fallback: use the names from get_feature_names_out
         for i, name in enumerate(self.feature_names):
             if parent[i] is None:
                 parent[i] = name.split("__", 1)[-1]
         return parent
 
-    # ---------- importance global + arah ----------
+    # ---------- global importance and direction ----------
     def _build_importance(self):
         n = len(self.feature_names)
         importance = np.zeros(n)
@@ -91,7 +95,7 @@ class RiskExplainer:
         if hasattr(self.model, "estimators_"):
             estimators = list(self.model.estimators_)
             weights = list(getattr(self.model, "weights", [1.0] * len(estimators)))
-        else:  # model tunggal
+        else:  # single model, not an ensemble
             estimators = [self.model]
             weights = [1.0]
 
@@ -119,14 +123,14 @@ class RiskExplainer:
             importance = importance / s
         return importance, coef_sign
 
-    # ---------- API utama ----------
+    # ---------- public API ----------
     def explain(self, X_transformed, row: Dict, top_k: int = 5) -> Dict:
         z = _dense(X_transformed)
         contrib = self.importance * z * self.coef_sign
 
-        # agregasi one-hot kembali ke kolom aslinya
+        # fold the one-hot columns back into their original column
         grouped: Dict[str, float] = {}
-        best: Dict[str, float] = {}   # |kontribusi| terbesar per kolom
+        best: Dict[str, float] = {}   # largest |contribution| per column
         for i, col in enumerate(self.parent):
             if contrib[i] == 0.0:
                 continue
