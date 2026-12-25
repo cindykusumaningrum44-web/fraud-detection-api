@@ -1,8 +1,17 @@
 """Evaluate the model on fraudTest.csv, the split that was not used for training."""
 
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
 import joblib
 import numpy as np
 import pandas as pd
+
+# The repo root has to be importable when this runs as `python scripts/eval_model.py`,
+# because Python would otherwise only put scripts/ on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from features.feature_builder import build_features
 from features.inference import DEFAULT_PREPROCESSOR_PATH
@@ -63,10 +72,24 @@ np.save("data/eval_amt.npy", amt)
 
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+metrics = {
+    "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "script": "scripts/eval_model.py",
+    "model": "models/ensemble_model_enhanced.joblib",
+    "sample_rows": int(len(sample)),
+    "sample_fraud_rows": int(sample.is_fraud.sum()),
+    "seed": SEED,
+    "auc_roc": round(roc_auc_score(y, p), 4),
+    "pr_auc": round(average_precision_score(y, p), 4),
+    "pr_auc_baseline": round(float(y.mean()), 4),
+    "thresholds": [],
+    "calibration": [],
+}
+
 print(f"\nAUC-ROC   : {roc_auc_score(y, p):.4f}")
 print(f"PR-AUC    : {average_precision_score(y, p):.4f}  (baseline acak = {y.mean():.4f})")
 
-print("\nthreshold | prediksi positif | precision | recall | fraud lolos | cost (Rp)")
+print("\nthreshold | precision | recall | fraud lolos | cost")
 ASUMSI_REVIEW = 25_000
 for thr in [0.30, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]:
     flag = p >= thr
@@ -77,10 +100,28 @@ for thr in [0.30, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]:
     rec = tp / max(1, tp + fn)
     fp_eff = fp * (n_legit_all / max(1, n_legit_smp))
     cost = int(fn * amt[y == 1].mean()) + int(fp_eff * ASUMSI_REVIEW)
-    print(f"   {thr:.2f}   | {prec:8.3f}  | {rec:.3f}  | {fn:>5,}       | {cost:>14,}")
+    print(f"   {thr:.2f}   | {prec:8.3f}  | {rec:.3f}  | {fn:>5,}  | {cost:>14,}")
+    metrics["thresholds"].append({
+        "threshold": thr,
+        "precision": round(prec, 3),
+        "recall": round(rec, 3),
+        "missed_fraud": fn,
+        "cost": cost,
+    })
 
 print("\nkalibrasi (rata-rata prediksi vs aktual):")
 for lo, hi in [(0, .2), (.2, .4), (.4, .6), (.6, .8), (.8, 1.01)]:
     m = (p >= lo) & (p < hi)
     if m.sum():
         print(f"  p {lo:.1f}-{hi:.1f}: n={int(m.sum()):>6,} | rata-rata prediksi {p[m].mean():.3f} | aktual {y[m].mean():.3f}")
+        metrics["calibration"].append({
+            "bucket": f"{lo:.1f}-{hi:.1f}",
+            "rows": int(m.sum()),
+            "predicted_mean": round(float(p[m].mean()), 3),
+            "actual": round(float(y[m].mean()), 3),
+        })
+
+out_path = "models/metrics.json"
+with open(out_path, "w", encoding="utf-8") as f:
+    json.dump(metrics, f, indent=2)
+print(f"\nmetrik ditulis ke {out_path}")

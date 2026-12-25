@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-12-25T23:32:16Z",
+  "script": "scripts/eval_model.py",
+  "model": "models/ensemble_model_enhanced.joblib",
+  "sample_rows": 25000,
+  "sample_fraud_rows": 2145,
+  "seed": 42,
+  "auc_roc": 0.9963,
+  "pr_auc": 0.9753,
+  "pr_auc_baseline": 0.0858,
+  "thresholds": [
+    {
+      "threshold": 0.3,
+      "precision": 0.004,
+      "recall": 1.0,
+      "missed_fraud": 0,
+      "cost": 13503887304
+    },
+    {
+      "threshold": 0.5,
+      "precision": 0.013,
+      "recall": 0.998,
+      "missed_fraud": 4,
+      "cost": 4218717993
+    },
+    {
+      "threshold": 0.6,
+      "precision": 0.028,
+      "recall": 0.996,
+      "missed_fraud": 8,
+      "cost": 1888647089
+    },
+    {
+      "threshold": 0.65,
+      "precision": 0.048,
+      "recall": 0.992,
+      "missed_fraud": 18,
+      "cost": 1052417748
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.077,
+      "recall": 0.986,
+      "missed_fraud": 31,
+      "cost": 637637711
+    },
+    {
+      "threshold": 0.75,
+      "precision": 0.106,
+      "recall": 0.978,
+      "missed_fraud": 48,
+      "cost": 440849985
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.159,
+      "recall": 0.96,
+      "missed_fraud": 85,
+      "cost": 273138187
+    },
+    {
+      "threshold": 0.85,
+      "precision": 0.27,
+      "recall": 0.939,
+      "missed_fraud": 130,
+      "cost": 136312560
+    },
+    {
+      "threshold": 0.9,
+      "precision": 0.434,
+      "recall": 0.893,
+      "missed_fraud": 230,
+      "cost": 62490939
+    }
+  ],
+  "calibration": [
+    {
+      "bucket": "0.0-0.2",
+      "rows": 29,
+      "predicted_mean": 0.18,
+      "actual": 0.0
+    },
+    {
+      "bucket": "0.2-0.4",
+      "rows": 6642,
+      "predicted_mean": 0.36,
+      "actual": 0.0
+    },
+    {
+      "bucket": "0.4-0.6",
+      "rows": 13073,
+      "predicted_mean": 0.472,
+      "actual": 0.001
+    },
+    {
+      "bucket": "0.6-0.8",
+      "rows": 2745,
+      "predicted_mean": 0.666,
+      "actual": 0.028
+    },
+    {
+      "bucket": "0.8-1.0",
+      "rows": 2511,
+      "predicted_mean": 0.949,
+      "actual": 0.82
+    }
+  ]
+}
