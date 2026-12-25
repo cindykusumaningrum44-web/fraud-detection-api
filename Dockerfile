@@ -1,27 +1,24 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
-# Environment safety
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-# Workdir
 WORKDIR /app
 
-# System deps (minimal)
-RUN apt-get update && apt-get install -y 
-    build-essential \
+# build-essential dipakai sebagian wheel saat pip install, lalu dibuang lagi
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first (cache friendly)
 COPY requirements.txt .
-
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy app code
 COPY . .
 
-# Expose port
 EXPOSE 5001
 
-# Run with gunicorn (PRODUCTION)
-CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:5001", "app:app"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=4).status == 200 else 1)"
+
+# app:app -> objek Flask di app.py. Timeout dilonggarkan karena load model saat start.
+CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:5001", "--timeout", "120", "app:app"]

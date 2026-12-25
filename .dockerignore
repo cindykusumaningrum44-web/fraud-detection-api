@@ -2,7 +2,23 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.pytest_cache/
 .venv/
 .env
 .git/
 .ipynb_checkpoints/
+
+# Dataset 346 MB: tidak dipakai saat runtime, jangan ikut ke image
+data/
+
+# Log lokal
+*.log
+*.out
+*.err
+
+# Bukan bagian dari layanan API
+frontend/
+mobile/
+load_tests/
+artifacts/
+tests/
