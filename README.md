@@ -8,8 +8,8 @@ step to start it.
 There are two entry points and they share the same logic from
 `features/inference.py`:
 
-- `streamlit_app.py` — the UI, and what gets deployed to Streamlit Cloud.
-- `app.py` — a Flask REST API with `/predict` and `/health`.
+- `streamlit_app.py` = the UI, and what gets deployed to Streamlit Cloud.
+- `app.py` = a Flask REST API with `/predict` and `/health`.
 
 ## Running locally
 
