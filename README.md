@@ -149,25 +149,37 @@ replica, counting from the log lines is the way to go instead.
 curl http://127.0.0.1:5001/metrics
 ```
 
-## Layout
+## Troubleshooting
 
-| Path | What it is |
-|---|---|
-| `streamlit_app.py` | UI, the file deployed to Streamlit Cloud |
-| `app.py` | Flask REST API |
-| `features/` | inference, feature building, explainer, category lists |
-| `models/` | model, preprocessor, calibrator |
-| `schemas/` | request validation |
-| `scripts/eval_model.py` | evaluates the model against the real test data |
-| `artifacts/` | HTML evaluation reports |
-| `frontend/`, `mobile/` | HTML/PWA frontend and a Capacitor scaffold, not maintained |
-| `app/` | older code, not used by `app.py` |
+   | Symptom | Cause | Fix |
+   |---|---|---|
+   | `FileNotFoundError: Model tidak ditemukan` | a `.joblib` file is
+ missing from `models/` | `git status`, then `git checkout -- models/`
+ to put it back |
+   | `ModuleNotFoundError: No module named 'streamlit'` | ran the
+ global Python instead of the venv | `.venv\Scripts\python.exe -m
+ streamlit run streamlit_app.py` |
+   | `InconsistentVersionWarning` or unpickle failure | scikit-learn
+ is not 1.6.1 | `pip install -r requirements.txt`, it pins the version
+ |
+   | `ModuleNotFoundError: No module named 'imblearn'` | the model
+ needs imbalanced-learn | `pip install -r requirements.txt` |
+   | sidebar says the API is unreachable | Flask mode selected but
+ nothing is listening | start `python app.py`, or switch back to
+ Direct |
+   | `HTTP 429` | 30 requests/minute per IP | wait a minute, or set
+ `FRAUD_RATE_LIMIT=0` |
+   | `HTTP 422` | payload still in the old `{"features": [...]}` shape
+ | send `{"location": 1, "amount": 250.0}` |
+   | port 8501 already in use | an older Streamlit is still running |
+ `--server.port 8502` |
+   | Streamlit Cloud: `No module named 'sklearn'` | `requirements.txt`
+ is not at the repo root | keep it next to `streamlit_app.py` |
 
-`TUTORIAL.md` has a longer file-by-file map and the reasoning behind it.
 
 ## Deploy
 
-Streamlit Community Cloud, short version in `DEPLOY_CEPAT.md`. Pick **Python
+Streamlit Community Cloud, short version in `DEPLOY_FAST.md`. Pick **Python
 3.12** in the settings. numpy 2.2.6, scipy 1.15.3 and scikit-learn 1.6.1 have no
 wheel for 3.14 yet, so the pip step fails there.
 
