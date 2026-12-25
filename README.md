@@ -1,5 +1,7 @@
 # Fraud Detection API
 
+URL : https://fraud-detection-api-8mngteay5qty8kramivp6t.streamlit.app/
+
 A fraud detection service for card transactions. The model is a scikit-learn
 ensemble that was trained offline; the trained artifacts live in `models/` as
 joblib files, so the repo runs as-is. You do not need the dataset or a training
