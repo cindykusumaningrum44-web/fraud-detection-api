@@ -88,11 +88,34 @@ Two tests. `tests/test_api.py` calls `/predict` through the Flask test client.
 `tests/test_integration.py` starts the server in a subprocess and sends a real
 request, which is why a full run takes about 40 seconds.
 
-Load test with locust:
+## Load test
 
 ```bash
-locust -f load_tests/locustfile.py --host http://127.0.0.1:5001
+locust -f load_tests/locustfile.py --host http://127.0.0.1:5001 \
+    --headless -u 20 -r 5 -t 60s
 ```
+
+Turn the rate limiter off first, otherwise every request from localhost gets a
+429 after the first 30 and the result means nothing:
+
+```bash
+FRAUD_RATE_LIMIT=0 python app.py
+```
+
+Measured 25 Dec 2026: 20 users, ramp 5/s, 60 seconds, `python app.py` (Flask dev
+server, one process) on the dev laptop, requests over localhost:
+
+| Endpoint | Requests | Failures | Median | p95 | p99 | Max | req/s |
+|---|---|---|---|---|---|---|---|
+| `POST /predict` | 519 | 0 | 21 ms | 56 ms | 100 ms | 165 ms | 8.7 |
+| `GET /health` | 55 | 0 | 4 ms | 18 ms | 34 ms | 34 ms | 0.9 |
+
+Read those as a lower bound on a dev machine, not a capacity number. No network
+hop, model already warm in memory, one process with threaded Flask. Raw file:
+`load_tests/results/2026-12-25-20users-60s.csv`.
+
+The model call itself reports 17 to 165 ms in `latency_ms`, the same range as
+the response times above, so the HTTP layer adds little.
 
 ## Monitoring
 

@@ -34,14 +34,20 @@ observability.setup_logging()
 # SECURITY CONFIG
 # ======================
 API_KEY = os.getenv("FRAUD_API_KEY")
-MAX_REQUEST_SIZE = 10_000  # 10 KB
-RATE_LIMIT = 30
-RATE_LIMIT_WINDOW = 60  # seconds
+MAX_REQUEST_SIZE = int(os.getenv("FRAUD_MAX_REQUEST_SIZE", "10000"))  # 10 KB
+
+# 30 request per 60 detik per IP. Naikkan (atau set 0 buat mematikan) waktu
+# load test, kalau tidak semua request akan kena 429 dari localhost.
+RATE_LIMIT = int(os.getenv("FRAUD_RATE_LIMIT", "30"))
+RATE_LIMIT_WINDOW = int(os.getenv("FRAUD_RATE_LIMIT_WINDOW", "60"))
 
 rate_limit_store = {}
 
 
 def is_rate_limited(client_ip: str) -> bool:
+    if RATE_LIMIT <= 0:
+        return False
+
     now = time.time()
 
     if client_ip not in rate_limit_store:

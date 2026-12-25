@@ -1,48 +1,43 @@
-from locust import HttpUser, between, task
+"""Load test for POST /predict and GET /health.
+
+Interactive:
+    locust -f load_tests/locustfile.py --host http://127.0.0.1:5001
+
+Headless, which is what the numbers in README come from:
+    locust -f load_tests/locustfile.py --host http://127.0.0.1:5001 \
+        --headless -u 20 -r 5 -t 60s
+"""
+
 import random
 
-EXAMPLE_PAYLOADS = [
-    {
-        "merchant_name":"TestA",
-        "avg_amount_per_transaction":123.45,
-        "day_of_week":2,
-        "amount_deviation_from_location_mean":0,
-        "transaction_category":"retail",
-        "customer_no_transactions":0,
-        "customer_lat":None,
-        "transaction_type":"online",
-        "customer_place_name":None,
-        "merchant_id":None,
-        "location":"New York",
-        "customer_job":None,
-        "age":None,
-        "merchant_long":None,
-        "amount_per_city_pop":0,
-        "customer_long":None,
-        "distance_customer_merchant":0,
-        "transactions_per_customer_ratio":0,
-        "customer_city_population":0,
-        "merchant_lat":None,
-        "customer_no_payments":0,
-        "customer_no_orders":0,
-        "payments_per_order_ratio":0,
-        "hour_of_day":12,
-        "amount":123.45,
-        "customer_zip_code":None,
-        "mean_amount_by_location":0,
-        "fraud_rate_by_location":0,
-        "customer_gender":None
-    },
-]
+from locust import HttpUser, between, task
+
+# Only the fields the schema actually accepts. Everything else (derived ratios,
+# per-location aggregates) is filled in by features/feature_builder.py.
+BASE_TRANSACTION = {
+    "location": "New York",
+    "transaction_type": "online",
+    "transaction_category": "retail",
+    "day_of_week": 2,
+    "customer_city_population": 0,
+    "customer_no_transactions": 0,
+    "customer_no_orders": 0,
+    "customer_no_payments": 0,
+    "merchant_name": "TestA",
+}
+
 
 class PredictUser(HttpUser):
     wait_time = between(1, 3)
 
     @task(10)
     def predict(self):
-        payload = random.choice(EXAMPLE_PAYLOADS)
+        payload = dict(BASE_TRANSACTION)
+        payload["amount"] = round(random.uniform(5, 800), 2)
+        payload["hour_of_day"] = random.randint(0, 23)
         self.client.post("/predict", json=payload, name="POST /predict")
 
     @task(1)
-    def get_root(self):
-        self.client.get("/", name="GET /")
+    def health(self):
+        # used to be GET /, which no longer exists on app.py and returned 404
+        self.client.get("/health", name="GET /health")
