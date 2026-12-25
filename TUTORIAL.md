@@ -266,16 +266,16 @@ Streamlit Cloud otomatis re-deploy. Kalau gagal, buka **Manage app → Logs**.
 **Jangan dihapus.** Alasannya:
 
 - Mode **API Flask** di Streamlit masih memakai `app.py`. Hapus = fitur itu mati.
-- `tests/`, `load_tests/locustfile.py`, `dockerfile`, dan `READ.ME` semuanya mengacu
-  ke `app.py`. Hapus = test & docker gagal.
+- `tests/`, `load_tests/locustfile.py`, dan `Dockerfile` semuanya mengacu ke
+  `app.py`. Hapus = test & docker gagal.
 - Untuk deploy Streamlit Cloud, `app.py` **tidak mengganggu** — hanya tidak dijalankan.
 
 Kalau tujuanmu cuma "biar repo bersih", yang lebih aman: biarkan `app.py` apa adanya
 dan cukup pakai mode **Direct**. Kalau benar-benar mau dihapus, pindahkan dulu
 `tests/test_integration.py`, `load_tests/`, dan `dockerfile`.
 
-Yang **boleh** diabaikan (tidak dipakai siapa pun): `main.py` (stub FastAPI),
-folder `app/`, `frontend/`, `mobile/`, file log `server_*.log`.
+Yang **boleh** diabaikan (tidak dipakai siapa pun): folder `app/`, `frontend/`,
+`mobile/`, file log `server_*.log`.
 
 ---
 
