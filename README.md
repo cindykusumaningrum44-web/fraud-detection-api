@@ -80,6 +80,7 @@ pick these numbers is in `artifacts/reports/evaluasi-model.html`.
 ## Tests
 
 ```bash
+pip install -r requirements-dev.txt
 pytest -q
 ```
 

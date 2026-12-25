@@ -1,0 +1,7 @@
+# Dependensi khusus development dan CI, bukan buat runtime.
+-r requirements.txt
+
+pytest==9.0.2
+
+# Dipakai manual buat load test: locust -f load_tests/locustfile.py
+locust

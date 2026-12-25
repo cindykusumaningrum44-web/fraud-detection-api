@@ -19,7 +19,7 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       # Termasuk tests/test_integration.py, yang menyalakan app.py di subprocess
       # dan menembak /predict beneran. Totalnya ~40 detik.
