@@ -31,12 +31,16 @@ Streamlit UI:
 streamlit run streamlit_app.py       # http://localhost:8501
 ```
 
-API:
+API and dashboard:
 
 ```bash
 python app.py                        # http://127.0.0.1:5001
 curl http://127.0.0.1:5001/health
 ```
+
+`http://127.0.0.1:5001/` serves the HTML dashboard (`frontend/`). It is served
+by the API itself so the browser can call `/predict` without CORS, and it reads
+its numbers from `/metrics` and `/model-metrics` instead of inventing them.
 
 Settings come from environment variables. `cp .env.example .env` if you want a
 file for them, everything has a working default (thresholds, rate limit, request
@@ -186,7 +190,7 @@ curl http://127.0.0.1:5001/metrics
 | `scripts/train.py` | retrains the ensemble from `data/fraudTrain.csv` |
 | `artifacts/` | HTML evaluation reports |
 | `load_tests/` | locust file and the recorded run |
-| `frontend/`, `mobile/` | standalone HTML/PWA front-end for the API and a Capacitor scaffold. Streamlit is the deployed UI, this one is an alternative |
+| `frontend/`, `mobile/` | HTML/PWA dashboard served at `/` by `app.py`, plus a Capacitor scaffold. Streamlit stays the deployed UI |
 
 ## Troubleshooting
 

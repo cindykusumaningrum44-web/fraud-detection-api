@@ -1,9 +1,10 @@
 import sys
 import os
+import json
 import time
 import logging
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 
 from features.inference import FraudPredictor, THRESHOLD
 from schemas.request_schema import PredictRequest
@@ -28,7 +29,12 @@ sys.path.insert(0, BASE_DIR)
 # ======================
 # APP INIT
 # ======================
-app = Flask(__name__)
+FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
+
+# static_folder points at frontend/ so manifest.json, sw.js and the icons are
+# served from the same origin as /predict. Serving the dashboard from the API
+# itself is what removes the need for CORS headers.
+app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
 
 
 # ======================
@@ -78,8 +84,10 @@ def is_rate_limited(client_ip: str) -> bool:
 # ======================
 @app.before_request
 def check_api_key():
-    # /health stays public so a container healthcheck works without a key
-    if request.path == "/health":
+    # Only /predict is guarded. The dashboard, /health, /metrics and
+    # /model-metrics are read only and stay public, so the browser can load the
+    # page and the counters without holding a key.
+    if request.path != "/predict":
         return
 
     # No key configured: the API is open. Fine locally, not for a public deployment.
@@ -111,6 +119,22 @@ def metrics():
         200,
         {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"},
     )
+
+
+@app.route("/", methods=["GET"])
+def dashboard():
+    return send_from_directory(FRONTEND_DIR, "fraud_detection_frontend.html")
+
+
+@app.route("/model-metrics", methods=["GET"])
+def model_metrics():
+    # The numbers in models/metrics.json, so the dashboard never invents a score.
+    path = os.path.join(BASE_DIR, "models", "metrics.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return jsonify(json.load(f))
+    except FileNotFoundError:
+        return jsonify({"error": "models/metrics.json not found"}), 404
 
 
 @app.route("/health", methods=["GET"])

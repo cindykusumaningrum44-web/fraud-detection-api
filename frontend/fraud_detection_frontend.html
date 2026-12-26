@@ -903,7 +903,7 @@
                         <div class="card-header">
                             <div>
                                 <div class="card-value" id="accuracyRate">0%</div>
-                                <div class="card-label">Model Accuracy</div>
+                                <div class="card-label">Model AUC-ROC</div>
                             </div>
                             <div class="card-icon">
                                 <i class="fas fa-brain"></i>
@@ -1234,7 +1234,7 @@
     <script>
         // Base URL for Flask API - can be overridden at runtime via the header input.
         // NOTE: backend exposes `/predict` at the server root, not under /api
-        let API_BASE_URL = localStorage.getItem('API_BASE_URL') || 'http://localhost:5001';
+        let API_BASE_URL = localStorage.getItem('API_BASE_URL') || window.location.origin;
         
         // State management
         let currentUser = {
@@ -1244,6 +1244,58 @@
         };
         
         let transactions = [];
+
+        // Nothing on this dashboard is generated locally. Counters come from the
+        // Flask /metrics endpoint, model numbers from /model-metrics (which serves
+        // models/metrics.json), and the tables/charts are built from the
+        // predictions this browser actually made.
+        let sessionPredictions = [];
+        let serverCounters = null;
+        let modelMetrics = null;
+
+        async function loadServerMetrics() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/metrics`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const text = await response.text();
+                const counters = { ALLOW: 0, REVIEW: 0, BLOCK: 0 };
+                text.split('\n').forEach(line => {
+                    const match = line.match(/^fraud_predictions_total\{decision="(\w+)"\}\s+([\d.]+)/);
+                    if (match && match[1] in counters) {
+                        counters[match[1]] = Math.round(parseFloat(match[2]));
+                    }
+                });
+                serverCounters = counters;
+            } catch (error) {
+                console.warn('metrics unavailable:', error.message);
+                serverCounters = null;
+            }
+        }
+
+        async function loadModelMetrics() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/model-metrics`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                modelMetrics = await response.json();
+            } catch (error) {
+                console.warn('model metrics unavailable:', error.message);
+                modelMetrics = null;
+            }
+        }
+
+        function recordPrediction(data, amount, location, merchant) {
+            sessionPredictions.unshift({
+                id: `TRX${10001 + sessionPredictions.length}`,
+                date: new Date().toISOString(),
+                amount: amount,
+                location: location,
+                merchant: merchant,
+                category: document.getElementById('transactionCategory').value,
+                decision: data.decision || (data.is_fraud ? 'BLOCK' : 'ALLOW'),
+                fraudProbability: Math.round((data.fraud_probability || 0) * 100),
+                factors: Array.isArray(data.top_factors) ? data.top_factors : []
+            });
+        }
         let currentPage = 1;
         const transactionsPerPage = 10;
         
@@ -1402,26 +1454,68 @@
         }
         
         // Load dashboard data
-        function loadDashboardData() {
-            // In a real app, this would be an API call
+        async function loadDashboardData() {
+            await Promise.all([loadServerMetrics(), loadModelMetrics()]);
             updateDashboardStats();
+            updateChartsFromData();
         }
-        
+
         function updateDashboardStats() {
-            // Simulate API response
-            const stats = {
-                totalFraud: Math.floor(Math.random() * 500) + 120,
-                totalSafe: Math.floor(Math.random() * 10000) + 8500,
-                totalTransactions: Math.floor(Math.random() * 10500) + 9000,
-                accuracyRate: (Math.random() * 10 + 90).toFixed(1) + '%'
-            };
-            
-            document.getElementById('totalFraud').textContent = stats.totalFraud;
-            document.getElementById('totalSafe').textContent = stats.totalSafe;
-            document.getElementById('totalTransactions').textContent = stats.totalTransactions;
-            document.getElementById('accuracyRate').textContent = stats.accuracyRate;
+            const counts = serverCounters || { ALLOW: 0, REVIEW: 0, BLOCK: 0 };
+            const fraudulent = counts.REVIEW + counts.BLOCK;
+
+            document.getElementById('totalFraud').textContent = fraudulent;
+            document.getElementById('totalSafe').textContent = counts.ALLOW;
+            document.getElementById('totalTransactions').textContent = fraudulent + counts.ALLOW;
+            document.getElementById('accuracyRate').textContent =
+                modelMetrics && modelMetrics.auc_roc !== undefined ? modelMetrics.auc_roc : 'n/a';
         }
-        
+
+        function updateChartsFromData() {
+            const counts = serverCounters || { ALLOW: 0, REVIEW: 0, BLOCK: 0 };
+
+            if (fraudDistributionChart) {
+                fraudDistributionChart.data.datasets[0].data = [counts.ALLOW, counts.REVIEW + counts.BLOCK];
+                fraudDistributionChart.update();
+            }
+
+            const byLocation = {};
+            sessionPredictions.forEach(p => {
+                const loc = p.location || 'unknown';
+                byLocation[loc] = byLocation[loc] || { fraud: 0, legit: 0 };
+                if (p.decision === 'ALLOW') byLocation[loc].legit += 1;
+                else byLocation[loc].fraud += 1;
+            });
+            const locations = Object.keys(byLocation).slice(0, 7);
+
+            if (locationFraudChart) {
+                locationFraudChart.data.labels = locations;
+                locationFraudChart.data.datasets[0].data = locations.map(l => byLocation[l].fraud);
+                locationFraudChart.data.datasets[1].data = locations.map(l => byLocation[l].legit);
+                locationFraudChart.update();
+            }
+
+            if (amountDistributionChart) {
+                amountDistributionChart.data.datasets[0].data =
+                    sessionPredictions.filter(p => p.decision === 'ALLOW')
+                        .map(p => ({ x: p.amount, y: p.fraudProbability }));
+                amountDistributionChart.data.datasets[1].data =
+                    sessionPredictions.filter(p => p.decision !== 'ALLOW')
+                        .map(p => ({ x: p.amount, y: p.fraudProbability }));
+                amountDistributionChart.update();
+            }
+
+            if (locationHeatmapChart) {
+                locationHeatmapChart.data.labels = locations;
+                locationHeatmapChart.data.datasets[0].data = locations.map(l => {
+                    const row = byLocation[l];
+                    const total = row.fraud + row.legit;
+                    return total ? Math.round(100 * row.fraud / total) : 0;
+                });
+                locationHeatmapChart.update();
+            }
+        }
+
         // Initialize charts
         function initializeCharts() {
             // Fraud Distribution Chart
@@ -1511,172 +1605,52 @@
             });
         }
         
-        // Load feature importance data
+        // Feature importance comes from the last prediction's top_factors
         function loadFeatureImportance() {
-            // Feature importance data based on the provided dataset columns
-            const featureImportanceData = [
-                { feature: 'transactionAmount', importance: 0.28 },
-                { feature: 'customerDevice', importance: 0.18 },
-                { feature: 'location', importance: 0.15 },
-                { feature: 'customerEmail', importance: 0.12 },
-                { feature: 'No_Transactions', importance: 0.08 },
-                { feature: 'merchant', importance: 0.07 },
-                { feature: 'category', importance: 0.05 },
-                { feature: 'customerIPAddress', importance: 0.04 },
-                { feature: 'TransactionType', importance: 0.02 },
-                { feature: 'customerBillingAddress', importance: 0.01 }
-            ];
-            
-            // Render feature importance list
+            const last = sessionPredictions[0];
+            const factors = (last && last.factors) || [];
+
             const featureList = document.getElementById('featureList');
             featureList.innerHTML = '';
-            
-            featureImportanceData.forEach((item, index) => {
+
+            if (!factors.length) {
+                featureList.innerHTML =
+                    '<div class="feature-item">Run a prediction to see which features drove the score.</div>';
+            }
+
+            factors.forEach((item, index) => {
                 const featureItem = document.createElement('div');
                 featureItem.className = 'feature-item';
                 featureItem.innerHTML = `
                     <div class="feature-rank">${index + 1}</div>
                     <div class="feature-name">${formatFeatureName(item.feature)}</div>
-                    <div class="feature-importance">${(item.importance * 100).toFixed(1)}%</div>
+                    <div class="feature-importance">${(item.share * 100).toFixed(1)}%</div>
                 `;
                 featureList.appendChild(featureItem);
             });
-            
-            // Create feature importance chart
-            const featureImportanceCtx = document.getElementById('featureImportanceChart').getContext('2d');
-            featureImportanceChart = new Chart(featureImportanceCtx, {
-                type: 'horizontalBar',
+
+            const ctx = document.getElementById('featureImportanceChart').getContext('2d');
+            featureImportanceChart = new Chart(ctx, {
+                type: 'bar',
                 data: {
-                    labels: featureImportanceData.map(item => formatFeatureName(item.feature)),
+                    labels: factors.map(item => formatFeatureName(item.feature)),
                     datasets: [{
-                        label: 'Importance',
-                        data: featureImportanceData.map(item => item.importance * 100),
+                        label: 'Share of contribution',
+                        data: factors.map(item => +(item.share * 100).toFixed(1)),
                         backgroundColor: 'rgba(52, 152, 219, 0.8)',
                         borderColor: 'rgba(52, 152, 219, 1)',
                         borderWidth: 1
                     }]
                 },
                 options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
                     indexAxis: 'y',
-                    scales: {
-                        x: {
-                            beginAtZero: true,
-                            ticks: {
-                                callback: function(value) {
-                                    return value + '%';
-                                }
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            display: false
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    return `Importance: ${context.raw.toFixed(1)}%`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-            
-            // Create amount distribution chart
-            const amountDistributionCtx = document.getElementById('amountDistributionChart').getContext('2d');
-            amountDistributionChart = new Chart(amountDistributionCtx, {
-                type: 'scatter',
-                data: {
-                    datasets: [
-                        {
-                            label: 'Legitimate Transactions',
-                            data: generateRandomAmountData(200, 4, 500, false),
-                            backgroundColor: 'rgba(39, 174, 96, 0.6)',
-                            borderColor: 'rgba(39, 174, 96, 1)',
-                            pointRadius: 5
-                        },
-                        {
-                            label: 'Fraudulent Transactions',
-                            data: generateRandomAmountData(50, 300, 4200, true),
-                            backgroundColor: 'rgba(231, 76, 60, 0.6)',
-                            borderColor: 'rgba(231, 76, 60, 1)',
-                            pointRadius: 6
-                        }
-                    ]
-                },
-                options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    scales: {
-                        x: {
-                            type: 'linear',
-                            position: 'bottom',
-                            title: {
-                                display: true,
-                                text: 'Transaction Amount ($)'
-                            }
-                        },
-                        y: {
-                            title: {
-                                display: true,
-                                text: 'Frequency'
-                            },
-                            ticks: {
-                                display: false
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            position: 'top'
-                        }
-                    }
-                }
-            });
-            
-            // Create location heatmap chart
-            const locationHeatmapCtx = document.getElementById('locationHeatmapChart').getContext('2d');
-            locationHeatmapChart = new Chart(locationHeatmapCtx, {
-                type: 'radar',
-                data: {
-                    labels: ['New York', 'Dallas', 'Phoenix', 'San Antonio', 'Philadelphia', 'Utah', 'Maryland'],
-                    datasets: [
-                        {
-                            label: 'Fraud Risk Level',
-                            data: [85, 78, 72, 65, 58, 42, 38],
-                            backgroundColor: 'rgba(231, 76, 60, 0.2)',
-                            borderColor: 'rgba(231, 76, 60, 1)',
-                            pointBackgroundColor: 'rgba(231, 76, 60, 1)',
-                            pointBorderColor: '#fff',
-                            pointHoverBackgroundColor: '#fff',
-                            pointHoverBorderColor: 'rgba(231, 76, 60, 1)'
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        r: {
-                            angleLines: {
-                                display: true
-                            },
-                            suggestedMin: 0,
-                            suggestedMax: 100
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    }
+                    plugins: { legend: { display: false } }
                 }
             });
         }
-        
+
         function formatFeatureName(feature) {
             // Format feature names for display
             const nameMap = {
@@ -1695,54 +1669,22 @@
             return nameMap[feature] || feature.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
         }
         
-        function generateRandomAmountData(count, min, max, isFraud) {
-            const data = [];
-            for (let i = 0; i < count; i++) {
-                const amount = Math.random() * (max - min) + min;
-                const y = isFraud ? Math.random() * 0.5 + 0.5 : Math.random() * 0.5;
-                data.push({ x: amount, y: y });
-            }
-            return data;
-        }
-        
-        // Load sample transactions
+        // Transactions come from the predictions made in this session
         function loadSampleTransactions() {
-            // Generate sample transactions based on the dataset
-            const locations = ['New York', 'Dallas', 'Phoenix', 'San Antonio', 'Philadelphia', 'Utah', 'Maryland', 'New Mexico', 'South Dakota', 'Montana'];
-            const merchants = ['Amazon', 'Walmart', 'Target', 'Best Buy', 'Apple', 'Starbucks', 'Uber', 'Airbnb', 'Netflix', 'Spotify'];
-            const categories = ['retail', 'travel', 'food', 'entertainment', 'digital'];
-            
-            transactions = [];
-            
-            for (let i = 1; i <= 50; i++) {
-                const amount = (Math.random() * 4000 + 4.3).toFixed(2);
-                const location = locations[Math.floor(Math.random() * locations.length)];
-                const isFraud = Math.random() < 0.08; // 8% chance of fraud
-                const confidence = (Math.random() * 30 + 70).toFixed(1); // 70-100% confidence
-                
-                const date = new Date();
-                date.setDate(date.getDate() - Math.floor(Math.random() * 30));
-                
-                transactions.push({
-                    id: `TRX${10000 + i}`,
-                    date: date.toISOString(),
-                    amount: parseFloat(amount),
-                    location: location,
-                    merchant: merchants[Math.floor(Math.random() * merchants.length)],
-                    category: categories[Math.floor(Math.random() * categories.length)],
-                    isFraud: isFraud,
-                    confidence: parseFloat(confidence),
-                    status: isFraud ? 'fraud' : 'safe'
-                });
-            }
-            
-            // Sort by date (newest first)
-            transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
-            
+            transactions = sessionPredictions.map(p => ({
+                id: p.id,
+                date: p.date,
+                amount: p.amount,
+                location: p.location,
+                merchant: p.merchant || '-',
+                category: p.category || '-',
+                isFraud: p.decision !== 'ALLOW',
+                confidence: p.fraudProbability,
+                status: p.decision === 'ALLOW' ? 'safe' : 'fraud'
+            }));
             renderTransactionsTable();
-            showNotification('success', 'Transactions loaded successfully');
         }
-        
+
         function renderTransactionsTable() {
             // Filter transactions
             let filteredTransactions = [...transactions];
@@ -1947,33 +1889,33 @@
                 return response.json();
             })
             .then(data => {
-                // Normalize different shapes (legacy, mock, or production)
+                recordPrediction(data, amount, location, merchant);
                 displayPredictionResults(data, amount, location, merchant);
+                loadSampleTransactions();
+                loadFeatureImportance();
+                loadDashboardData();
             })
             .catch(error => {
                 console.error('Prediction API error:', error);
                 showNotification('danger', `Prediction service error: ${error.message}`);
 
-                // Fallback to local simulation so UI remains usable offline
-                const isFraud = simulateFraudPrediction(amount, location);
-                const confidence = (Math.random() * 20 + 80).toFixed(1);
-                const fraudProbability = isFraud ? (Math.random() * 30 + 70).toFixed(1) : (Math.random() * 20).toFixed(1);
-                const fallbackResponse = {
-                    prediction: isFraud ? 'fraud' : 'safe',
-                    confidence: parseFloat(confidence),
-                    fraud_probability: parseFloat(fraudProbability)
-                };
-                displayPredictionResults(fallbackResponse, amount, location, merchant);
+                // No local fallback on purpose: inventing a fraud score when the
+                // model is unreachable is worse than showing no result at all.
+                resultsContainer.style.display = 'none';
             })
             .finally(() => {
                 predictButton.innerHTML = '<i class="fas fa-brain"></i> Analyze Transaction for Fraud';
                 predictButton.disabled = false;
             });
+        }
 
     // Normalize and adapt various API response shapes to UI-friendly values
     function normalizePredictionResponse(data) {
-        // Determine prediction
+        // Determine prediction. The current API answers with decision
+        // (ALLOW / REVIEW / BLOCK); the older shapes stay for compatibility.
         const isFraud = (
+            data.decision === 'REVIEW' ||
+            data.decision === 'BLOCK' ||
             data.fraud === 1 ||
             data.fraud_prediction === 1 ||
             data.prediction === 'fraud' ||
@@ -1997,29 +1939,6 @@
         };
     }
     
-        
-        function simulateFraudPrediction(amount, location) {
-            // Simple simulation logic based on dataset patterns
-            let fraudScore = 0;
-            
-            // Amount-based risk
-            if (amount > 3000) fraudScore += 40;
-            else if (amount > 1000) fraudScore += 20;
-            else if (amount < 10) fraudScore += 15;
-            
-            // Location-based risk (from dataset patterns)
-            const highRiskLocations = ['New York', 'Dallas', 'Phoenix'];
-            const mediumRiskLocations = ['San Antonio', 'Philadelphia'];
-            
-            if (highRiskLocations.includes(location)) fraudScore += 35;
-            else if (mediumRiskLocations.includes(location)) fraudScore += 20;
-            else if (location === 'Luar Negeri') fraudScore += 50;
-            
-            // Random factor
-            fraudScore += Math.random() * 30;
-            
-            return fraudScore > 60; // Threshold for fraud
-        }
         
         function displayPredictionResults(data, amount, location, merchant) {
             // Update UI with results (support multiple API response shapes)
