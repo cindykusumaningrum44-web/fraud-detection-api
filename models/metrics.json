@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T23:32:16Z",
+  "generated_at": "2026-12-26T00:10:38Z",
   "script": "scripts/eval_model.py",
   "model": "models/ensemble_model_enhanced.joblib",
   "sample_rows": 25000,
@@ -8,69 +8,84 @@
   "auc_roc": 0.9963,
   "pr_auc": 0.9753,
   "pr_auc_baseline": 0.0858,
+  "brier_raw": 0.214053,
+  "brier_calibrated": 0.009947,
+  "assumptions": {
+    "fx_usd_idr": 16000.0,
+    "review_cost_idr": 25000.0
+  },
   "thresholds": [
     {
       "threshold": 0.3,
+      "reviews": 542300,
       "precision": 0.004,
       "recall": 1.0,
       "missed_fraud": 0,
-      "cost": 13503887304
+      "cost_idr": 13503887304
     },
     {
       "threshold": 0.5,
+      "reviews": 170889,
       "precision": 0.013,
       "recall": 0.998,
       "missed_fraud": 4,
-      "cost": 4218717993
+      "cost_idr": 4252530695
     },
     {
       "threshold": 0.6,
+      "reviews": 77682,
       "precision": 0.028,
       "recall": 0.996,
       "missed_fraud": 8,
-      "cost": 1888647089
+      "cost_idr": 1956272494
     },
     {
       "threshold": 0.65,
+      "reviews": 44223,
       "precision": 0.048,
       "recall": 0.992,
       "missed_fraud": 18,
-      "cost": 1052417748
+      "cost_idr": 1204574908
     },
     {
       "threshold": 0.7,
+      "reviews": 27618,
       "precision": 0.077,
       "recall": 0.986,
       "missed_fraud": 31,
-      "cost": 637637711
+      "cost_idr": 899686153
     },
     {
       "threshold": 0.75,
+      "reviews": 19729,
       "precision": 0.106,
       "recall": 0.978,
       "missed_fraud": 48,
-      "cost": 440849985
+      "cost_idr": 846602411
     },
     {
       "threshold": 0.8,
+      "reviews": 12983,
       "precision": 0.159,
       "recall": 0.96,
       "missed_fraud": 85,
-      "cost": 273138187
+      "cost_idr": 991658109
     },
     {
       "threshold": 0.85,
+      "reviews": 7464,
       "precision": 0.27,
       "recall": 0.939,
       "missed_fraud": 130,
-      "cost": 136312560
+      "cost_idr": 1235225381
     },
     {
       "threshold": 0.9,
+      "reviews": 4409,
       "precision": 0.434,
       "recall": 0.893,
       "missed_fraud": 230,
-      "cost": 62490939
+      "cost_idr": 2006721316
     }
   ],
   "calibration": [
@@ -78,30 +93,35 @@
       "bucket": "0.0-0.2",
       "rows": 29,
       "predicted_mean": 0.18,
+      "calibrated_mean": 0.0,
       "actual": 0.0
     },
     {
       "bucket": "0.2-0.4",
       "rows": 6642,
       "predicted_mean": 0.36,
+      "calibrated_mean": 0.0,
       "actual": 0.0
     },
     {
       "bucket": "0.4-0.6",
       "rows": 13073,
       "predicted_mean": 0.472,
+      "calibrated_mean": 0.001,
       "actual": 0.001
     },
     {
       "bucket": "0.6-0.8",
       "rows": 2745,
       "predicted_mean": 0.666,
+      "calibrated_mean": 0.029,
       "actual": 0.028
     },
     {
       "bucket": "0.8-1.0",
       "rows": 2511,
       "predicted_mean": 0.949,
+      "calibrated_mean": 0.823,
       "actual": 0.82
     }
   ]
