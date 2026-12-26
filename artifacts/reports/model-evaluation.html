@@ -75,7 +75,7 @@ Before the fix, <b>every transaction</b> scored ~0.69 and always came back REVIE
 <h2>3. Cost trade-off: which threshold is cheapest?</h2>
 <p style="color:var(--dim);font-size:14px;margin:0 0 12px">Assumptions: average fraud amount <b>Rp 8.45 million</b>, one manual review costs <b>Rp 25,000</b>. With no model at all every fraud gets through = <b>Rp 18.13 B</b>.</p>
 <table>
-<tr><th>Threshold</th><th>Recall</th><th>Precision</th><th>Reviews</th><th>Fraud missed</th><th>Total cost</th></tr>
+<tr><th>Threshold</th><th>Recall</th><th>Precision</th><th>False positives</th><th>Fraud missed</th><th>Total cost</th></tr>
 <tr><td>0.50</td><td>99.8%</td><td>1.3%</td><td>168,748</td><td>4</td><td>Rp 4.25 B</td></tr>
 <tr><td>0.60</td><td>99.6%</td><td>2.8%</td><td>75,545</td><td>8</td><td>Rp 1.96 B</td></tr>
 <tr><td>0.70</td><td>98.6%</td><td>7.7%</td><td>25,504</td><td>31</td><td>Rp 0.90 B</td></tr>
