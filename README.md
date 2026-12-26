@@ -163,7 +163,7 @@ curl http://127.0.0.1:5001/metrics
 | `app.py` | Flask REST API |
 | `observability.py` | JSON logging and the numbers behind `/metrics` |
 | `features/` | inference, feature building, explainer, category lists |
-| `models/` | model, preprocessor, calibrator |
+| `models/` | model, preprocessor, calibrator. See `models/MODEL_CARD.md` for the metrics, thresholds and limitations |
 | `schemas/` | request validation |
 | `scripts/eval_model.py` | model evaluation on the real test data |
 | `artifacts/` | HTML evaluation reports |
