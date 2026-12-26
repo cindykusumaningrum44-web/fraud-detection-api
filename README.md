@@ -219,3 +219,39 @@ Container build:
 docker build -t fraud-api .
 docker run -p 5001:5001 fraud-api
 ```
+
+## Roadmap
+
+None of this is built yet. Listed so the direction is on the record.
+
+**Buyer-seller behaviour pipeline.** The model only sees one transaction at a
+time plus per-location aggregates. The next version would add behaviour features:
+transaction frequency for a given buyer-seller pair and how sharply it jumps,
+amount relative to that pair's median, unusual hours for that pair, seller and
+buyer counts per period, account age, time since the previous transaction. The
+data for that does not exist in `fraudTrain.csv` / `fraudTest.csv`, so the work
+starts with building and versioning those aggregates. In the code that means new
+columns in `features/feature_builder.py` (the order of `FEATURE_COLUMNS` is
+pinned by a test), optional fields in `schemas/request_schema.py`, then
+`scripts/train.py` and `scripts/eval_model.py` as usual. Serving needs a path for
+when an aggregate is unavailable; the existing pattern (leave it NaN, let the
+trained imputer fill it) already covers that.
+
+**Further fine-tuning.** Hyperparameter search on the VotingClassifier with
+cross-validation kept separate from the test split, re-checking the ensemble
+weights `[0.3, 0.3, 0.4]` instead of inheriting them from the notebook. After any
+retrain the isotonic calibrator has to be refitted and the calibration table and
+cost curve recomputed, then the thresholds re-picked from the new table. Compare
+the new `models/metrics.json` against the old one rather than replacing it
+quietly.
+
+**Testing on a sandbox VM or on Kubernetes.** Today it runs as `python app.py` on
+a laptop, plus CI on the GitHub runner. Next step is a clean VM (multipass,
+VirtualBox or a cloud instance): clone, install, run the API, drive locust from
+another machine and look at the JSON logs and `/metrics` there. After that,
+minikube or k3s with a `Deployment` and `Service` from the existing Dockerfile,
+liveness and readiness probes on `/health` (with a start-period, loading the
+model takes a few seconds), resource requests for the 19 MB model plus pandas and
+scikit-learn in memory, `FRAUD_API_KEY` from a `Secret` instead of a baked `.env`,
+Prometheus scraping `/metrics`, and autoscaling only once the per-pod nature of
+the in-memory counters is accounted for. Manifests would live under `k8s/`.
