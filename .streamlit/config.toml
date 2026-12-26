@@ -1,0 +1,22 @@
+[theme]
+base = "light"
+primaryColor = "#3498db"
+backgroundColor = "#f8f9fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#2c3e50"
+borderColor = "#dfe6e9"
+linkColor = "#2980b9"
+
+# palette yang sama dengan dashboard HTML lama
+greenColor = "#27ae60"
+redColor = "#e74c3c"
+orangeColor = "#f39c12"
+blueColor = "#3498db"
+
+chartCategoricalColors = ["#27ae60", "#f39c12", "#e74c3c", "#3498db", "#2c3e50"]
+
+[theme.sidebar]
+backgroundColor = "#2c3e50"
+secondaryBackgroundColor = "#34495e"
+textColor = "#ecf0f1"
+primaryColor = "#3498db"

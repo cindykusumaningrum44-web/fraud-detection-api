@@ -17,6 +17,8 @@ Both use the same logic in features/inference.py, so the result is identical.
 import json
 import os
 
+import altair as alt
+import pandas as pd
 import requests
 import streamlit as st
 
@@ -158,6 +160,113 @@ if "history" not in st.session_state:
     st.session_state.history = []
 
 
+# ====================== DASHBOARD ======================
+KPI_CSS = """
+<style>
+.kpi-row {display:flex; gap:12px; flex-wrap:wrap; margin:6px 0 18px}
+.kpi {flex:1 1 170px; border-radius:10px; padding:14px 18px; color:#fff;
+      box-shadow:0 5px 15px rgba(0,0,0,.12)}
+.kpi .label {font-size:12px; letter-spacing:.6px; text-transform:uppercase; opacity:.85}
+.kpi .value {font-size:28px; font-weight:700; line-height:1.25}
+.kpi .note {font-size:12px; opacity:.85}
+.kpi.fraud {background:linear-gradient(135deg,#e74c3c,#c0392b)}
+.kpi.legit {background:linear-gradient(135deg,#27ae60,#219653)}
+.kpi.total {background:linear-gradient(135deg,#2c3e50,#34495e)}
+.kpi.auc   {background:linear-gradient(135deg,#3498db,#2980b9)}
+</style>
+"""
+
+DECISIONS = ("ALLOW", "REVIEW", "BLOCK")
+DECISION_COLORS = {"ALLOW": "#27ae60", "REVIEW": "#f39c12", "BLOCK": "#e74c3c"}
+
+
+@st.cache_data
+def load_model_metrics() -> dict:
+    """AUC / PR-AUC of the shipped model, from models/metrics.json."""
+    try:
+        with open(os.path.join(BASE_DIR, "models", "metrics.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def server_decision_counts(base_url: str):
+    """Totals from the Flask /metrics endpoint, or None if it is unreachable."""
+    try:
+        response = requests.get(f"{base_url}/metrics", timeout=5)
+        response.raise_for_status()
+    except Exception:
+        return None
+
+    counts = {d: 0 for d in DECISIONS}
+    for line in response.text.splitlines():
+        if line.startswith('fraud_predictions_total{decision="'):
+            decision = line.split('decision="')[1].split('"')[0]
+            if decision in counts:
+                counts[decision] = int(float(line.rsplit(" ", 1)[1]))
+    return counts
+
+
+def render_kpi_cards(counts: dict, metrics: dict) -> None:
+    fraudulent = counts["REVIEW"] + counts["BLOCK"]
+    total = sum(counts.values())
+    auc = metrics.get("auc_roc")
+    pr_auc = metrics.get("pr_auc")
+
+    st.markdown(KPI_CSS, unsafe_allow_html=True)
+    st.markdown(
+        f"""
+<div class="kpi-row">
+  <div class="kpi fraud">
+    <div class="label">Fraudulent transactions</div>
+    <div class="value">{fraudulent}</div>
+    <div class="note">REVIEW + BLOCK</div>
+  </div>
+  <div class="kpi legit">
+    <div class="label">Legitimate transactions</div>
+    <div class="value">{counts['ALLOW']}</div>
+    <div class="note">ALLOW</div>
+  </div>
+  <div class="kpi total">
+    <div class="label">Total scored</div>
+    <div class="value">{total}</div>
+    <div class="note">this session</div>
+  </div>
+  <div class="kpi auc">
+    <div class="label">Model AUC-ROC</div>
+    <div class="value">{auc if auc is not None else 'n/a'}</div>
+    <div class="note">PR-AUC {pr_auc if pr_auc is not None else 'n/a'}</div>
+  </div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+
+def decision_donut(counts: dict) -> alt.Chart:
+    frame = pd.DataFrame({"decision": list(DECISIONS), "count": [counts[d] for d in DECISIONS]})
+    return (
+        alt.Chart(frame)
+        .mark_arc(innerRadius=62, outerRadius=104)
+        .encode(
+            theta=alt.Theta("count:Q"),
+            color=alt.Color(
+                "decision:N",
+                scale=alt.Scale(
+                    domain=list(DECISIONS),
+                    range=[DECISION_COLORS[d] for d in DECISIONS],
+                ),
+                legend=alt.Legend(title=None),
+            ),
+            tooltip=["decision", "count"],
+        )
+        .properties(height=230)
+    )
+
+
+MODEL_METRICS = load_model_metrics()
+
+
 # ====================== FORM ======================
 CATS = load_categories()
 
@@ -173,6 +282,10 @@ st.title("🛡️ Fraud Detection Dashboard")
 st.caption(
     "Direct mode: Streamlit → local model. API mode: Streamlit → Flask `/predict`."
 )
+
+
+# KPI + donut dirender di bawah hasil prediksi, supaya angkanya sudah termasuk
+# prediksi yang baru saja dijalankan.
 
 with st.form("predict_form"):
     tab_trx, tab_cust, tab_merch, tab_adv = st.tabs(
@@ -429,6 +542,39 @@ if submitted:
                 "latency_ms": res.get("latency_ms"),
             },
         )
+
+session_counts = {d: 0 for d in DECISIONS}
+for row in st.session_state.history:
+    if row.get("decision") in session_counts:
+        session_counts[row["decision"]] += 1
+
+if sum(session_counts.values()):
+    render_kpi_cards(session_counts, MODEL_METRICS)
+
+    left, right = st.columns([1, 2])
+    with left:
+        st.altair_chart(
+            decision_donut(session_counts),
+            width="content",
+            alt="Decision distribution for this session",
+        )
+    with right:
+        if mode == "API Flask" and api_ok:
+            server_counts = server_decision_counts(api_url)
+            if server_counts is not None:
+                st.caption(
+                    "Flask `/metrics`, since the server started: "
+                    f"ALLOW {server_counts['ALLOW']} · "
+                    f"REVIEW {server_counts['REVIEW']} · "
+                    f"BLOCK {server_counts['BLOCK']}"
+                )
+        st.caption(
+            "Counts above are from this session. Model AUC and PR-AUC come from "
+            "`models/metrics.json`."
+        )
+else:
+    render_kpi_cards(session_counts, MODEL_METRICS)
+    st.caption("Run a prediction to fill the chart.")
 
 if st.session_state.history:
     st.subheader("📜 Prediction history (this session)")
