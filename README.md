@@ -123,6 +123,23 @@ hop, model already warm in memory, one process with threaded Flask. Raw file:
 The model call itself reports 17 to 165 ms in `latency_ms`, the same range as
 the response times above, so the HTTP layer adds little.
 
+## Retraining
+
+```bash
+python scripts/train.py --rows 50000
+```
+
+The features are built with the same `build_features` the API uses, so a retrained
+model cannot see a different feature set than the one it is scored with. The
+script writes `preprocessor.joblib`, `ensemble.joblib` and `metrics.json` into
+`models/candidate/`, which is gitignored: it never overwrites the model `app.py`
+loads. Promoting is a manual step, on purpose.
+
+On 50,000 rows of `fraudTrain.csv` (2.5 minutes): AUC 0.9579, PR-AUC 0.472. The
+shipped model scores 0.9963 / 0.9753 because it was trained on the merged
+three-dataset frame from the notebook, with more rows. This script only uses
+`fraudTrain.csv`, so its numbers are the floor, not a replacement benchmark.
+
 ## Monitoring
 
 Every log line the API writes is one JSON object, so it can be shipped to any
@@ -166,6 +183,7 @@ curl http://127.0.0.1:5001/metrics
 | `models/` | model, preprocessor, calibrator. See `models/MODEL_CARD.md` for the metrics, thresholds and limitations |
 | `schemas/` | request validation |
 | `scripts/eval_model.py` | model evaluation on the real test data |
+| `scripts/train.py` | retrains the ensemble from `data/fraudTrain.csv` |
 | `artifacts/` | HTML evaluation reports |
 | `load_tests/` | locust file and the recorded run |
 | `frontend/`, `mobile/` | standalone HTML/PWA front-end for the API and a Capacitor scaffold. Streamlit is the deployed UI, this one is an alternative |

@@ -62,3 +62,6 @@ models/*.h5
 # Dataset uji (150 MB) -- tidak untuk di-commit
 data/
 desktop.ini
+
+# output of scripts/train.py, never committed: it must not replace the live model
+models/candidate/
