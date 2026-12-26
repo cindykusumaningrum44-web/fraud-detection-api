@@ -73,10 +73,10 @@ np.save("data/eval_amt.npy", amt)
 calibrator = joblib.load("models/calibrator.joblib")
 p_cal = np.clip(calibrator.predict(p), 0.0, 1.0)
 
-# Assumptions for the cost column. amt in this dataset is USD, the review cost is
-# rupiah, so everything is converted before being added up.
-FX_USD_IDR = 16_000.0
-REVIEW_COST_IDR = 25_000.0
+# Cost is kept in the same currency as `amt`, which is USD. A manual review is
+# assumed to cost about $1.56 (Rp 25,000 at 16,000). Change this one number if
+# your real review cost differs, the ranking of the thresholds follows it.
+REVIEW_COST_USD = 1.56
 
 from sklearn.metrics import average_precision_score, roc_auc_score
 
@@ -93,8 +93,8 @@ metrics = {
     "brier_raw": round(float(((p - y) ** 2).mean()), 6),
     "brier_calibrated": round(float(((p_cal - y) ** 2).mean()), 6),
     "assumptions": {
-        "fx_usd_idr": FX_USD_IDR,
-        "review_cost_idr": REVIEW_COST_IDR,
+        "currency": "USD",
+        "review_cost_usd": REVIEW_COST_USD,
     },
     "thresholds": [],
     "calibration": [],
@@ -103,7 +103,7 @@ metrics = {
 print(f"\nAUC-ROC   : {roc_auc_score(y, p):.4f}")
 print(f"PR-AUC    : {average_precision_score(y, p):.4f}  (baseline acak = {y.mean():.4f})")
 
-print("\nthreshold | reviews | precision | recall | fraud lolos | cost (Rp)")
+print("\nthreshold | reviews | precision | recall | fraud lolos | cost (USD)")
 for thr in [0.30, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]:
     flag = p >= thr
     tp = int((flag & (y == 1)).sum())
@@ -113,7 +113,7 @@ for thr in [0.30, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]:
     rec = tp / max(1, tp + fn)
     fp_eff = fp * (n_legit_all / max(1, n_legit_smp))
     reviews = int(tp + fp_eff)
-    cost = int(fn * amt[y == 1].mean() * FX_USD_IDR) + int(fp_eff * REVIEW_COST_IDR)
+    cost = int(fn * amt[y == 1].mean()) + int(fp_eff * REVIEW_COST_USD)
     print(f"   {thr:.2f}   | {reviews:>7,}  | {prec:8.3f}  | {rec:.3f}  | {fn:>5,}  | {cost:>14,}")
     metrics["thresholds"].append({
         "threshold": thr,
@@ -121,7 +121,7 @@ for thr in [0.30, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]:
         "precision": round(prec, 3),
         "recall": round(rec, 3),
         "missed_fraud": fn,
-        "cost_idr": cost,
+        "cost_usd": cost,
     })
 
 print("\nkalibrasi (rata-rata prediksi vs aktual):")

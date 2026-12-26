@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T00:10:38Z",
+  "generated_at": "2026-12-26T00:15:35Z",
   "script": "scripts/eval_model.py",
   "model": "models/ensemble_model_enhanced.joblib",
   "sample_rows": 25000,
@@ -11,8 +11,8 @@
   "brier_raw": 0.214053,
   "brier_calibrated": 0.009947,
   "assumptions": {
-    "fx_usd_idr": 16000.0,
-    "review_cost_idr": 25000.0
+    "currency": "USD",
+    "review_cost_usd": 1.56
   },
   "thresholds": [
     {
@@ -21,7 +21,7 @@
       "precision": 0.004,
       "recall": 1.0,
       "missed_fraud": 0,
-      "cost_idr": 13503887304
+      "cost_usd": 842642
     },
     {
       "threshold": 0.5,
@@ -29,7 +29,7 @@
       "precision": 0.013,
       "recall": 0.998,
       "missed_fraud": 4,
-      "cost_idr": 4252530695
+      "cost_usd": 265360
     },
     {
       "threshold": 0.6,
@@ -37,7 +37,7 @@
       "precision": 0.028,
       "recall": 0.996,
       "missed_fraud": 8,
-      "cost_idr": 1956272494
+      "cost_usd": 122077
     },
     {
       "threshold": 0.65,
@@ -45,7 +45,7 @@
       "precision": 0.048,
       "recall": 0.992,
       "missed_fraud": 18,
-      "cost_idr": 1204574908
+      "cost_usd": 75180
     },
     {
       "threshold": 0.7,
@@ -53,7 +53,7 @@
       "precision": 0.077,
       "recall": 0.986,
       "missed_fraud": 31,
-      "cost_idr": 899686153
+      "cost_usd": 56166
     },
     {
       "threshold": 0.75,
@@ -61,7 +61,7 @@
       "precision": 0.106,
       "recall": 0.978,
       "missed_fraud": 48,
-      "cost_idr": 846602411
+      "cost_usd": 52868
     },
     {
       "threshold": 0.8,
@@ -69,7 +69,7 @@
       "precision": 0.159,
       "recall": 0.96,
       "missed_fraud": 85,
-      "cost_idr": 991658109
+      "cost_usd": 61951
     },
     {
       "threshold": 0.85,
@@ -77,7 +77,7 @@
       "precision": 0.27,
       "recall": 0.939,
       "missed_fraud": 130,
-      "cost_idr": 1235225381
+      "cost_usd": 77187
     },
     {
       "threshold": 0.9,
@@ -85,7 +85,7 @@
       "precision": 0.434,
       "recall": 0.893,
       "missed_fraud": 230,
-      "cost_idr": 2006721316
+      "cost_usd": 125412
     }
   ],
   "calibration": [
