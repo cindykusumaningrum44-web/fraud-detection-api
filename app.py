@@ -78,21 +78,17 @@ def is_rate_limited(client_ip: str) -> bool:
 # ======================
 @app.before_request
 def check_api_key():
-    # Health endpoint is public
+    # /health stays public so a container healthcheck works without a key
     if request.path == "/health":
         return
 
-    # Skip static files if any
-    if request.path.startswith("/static"):
+    # No key configured: the API is open. Fine locally, not for a public deployment.
+    if not API_KEY:
         return
 
-    # if not API_KEY:
-        # logging.error("FRAUD_API_KEY environment variable not set")
-        # return jsonify({"error": "Server misconfigured"}), 500
-
-    # client_key = request.headers.get("X-API-KEY")
-    # if not client_key or client_key != API_KEY:
-    #     return jsonify({"error": "Unauthorized"}), 401
+    if request.headers.get("X-API-KEY") != API_KEY:
+        observability.record_reject("unauthorized")
+        return jsonify({"error": "Unauthorized"}), 401
 
 
 # ======================
