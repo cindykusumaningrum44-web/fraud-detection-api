@@ -65,3 +65,6 @@ desktop.ini
 
 # output of scripts/train.py, never committed: it must not replace the live model
 models/candidate/
+
+# screenshots taken by the agent tooling
+.freepi/

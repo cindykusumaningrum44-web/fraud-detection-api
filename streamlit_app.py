@@ -161,18 +161,62 @@ if "history" not in st.session_state:
 
 
 # ====================== DASHBOARD ======================
-KPI_CSS = """
+THEME_CSS = """
 <style>
-.kpi-row {display:flex; gap:12px; flex-wrap:wrap; margin:6px 0 18px}
-.kpi {flex:1 1 170px; border-radius:10px; padding:14px 18px; color:#fff;
-      box-shadow:0 5px 15px rgba(0,0,0,.12)}
-.kpi .label {font-size:12px; letter-spacing:.6px; text-transform:uppercase; opacity:.85}
-.kpi .value {font-size:28px; font-weight:700; line-height:1.25}
-.kpi .note {font-size:12px; opacity:.85}
-.kpi.fraud {background:linear-gradient(135deg,#e74c3c,#c0392b)}
-.kpi.legit {background:linear-gradient(135deg,#27ae60,#219653)}
-.kpi.total {background:linear-gradient(135deg,#2c3e50,#34495e)}
-.kpi.auc   {background:linear-gradient(135deg,#3498db,#2980b9)}
+/* Palette, shadows and radii copied from frontend/fraud_detection_frontend.html so
+   the Streamlit page looks like the HTML dashboard. */
+:root {
+  --primary-color:#2c3e50; --secondary-color:#3498db; --success-color:#27ae60;
+  --danger-color:#e74c3c; --warning-color:#f39c12; --info-color:#17a2b8;
+  --light-bg:#f8f9fa; --border-radius:10px; --box-shadow:0 5px 15px rgba(0,0,0,.1);
+}
+.stApp { background:#f5f7fa; }
+.block-container { padding-top:1.4rem; max-width:1400px; }
+h1, h2, h3, h4 { color:var(--primary-color); }
+
+/* white header bar with the round logo */
+.old-header {display:flex; align-items:center; gap:15px; background:#fff;
+  border-radius:var(--border-radius); box-shadow:0 2px 10px rgba(0,0,0,.1);
+  padding:15px 25px; margin-bottom:18px}
+.old-header .logo-icon {background:var(--primary-color); color:#fff; width:50px; height:50px;
+  border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.5rem}
+.old-header h1 {font-size:1.8rem; margin:0; padding:0; color:var(--primary-color)}
+.old-header p {font-size:.9rem; color:#666; margin:0}
+
+/* dashboard cards: white, coloured top border, round icon */
+.kpi-row {display:flex; gap:20px; flex-wrap:wrap; margin:10px 0 25px}
+.kpi {flex:1 1 200px; background:#fff; border-radius:var(--border-radius); padding:25px;
+  box-shadow:var(--box-shadow); border-top:4px solid transparent; transition:all .3s ease}
+.kpi:hover {transform:translateY(-3px)}
+.kpi .ico {width:60px; height:60px; border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-size:1.8rem; color:#fff; margin-bottom:20px}
+.kpi .val {font-size:2.5rem; font-weight:700; margin-bottom:5px; color:var(--primary-color)}
+.kpi .lab {color:#666; font-size:1rem}
+.kpi.fraud {border-top-color:var(--danger-color)}  .kpi.fraud .ico {background:var(--danger-color)}
+.kpi.safe  {border-top-color:var(--success-color)} .kpi.safe .ico  {background:var(--success-color)}
+.kpi.total {border-top-color:var(--warning-color)} .kpi.total .ico {background:var(--warning-color)}
+.kpi.auc   {border-top-color:var(--info-color)}    .kpi.auc .ico   {background:var(--info-color)}
+
+/* the form sits in a white card, like .prediction-form-container */
+div[data-testid="stForm"] {background:#fff; border-radius:var(--border-radius);
+  padding:30px; box-shadow:var(--box-shadow); border:none}
+
+/* buttons: .btn metrics */
+.stButton > button, .stFormSubmitButton > button {border-radius:var(--border-radius);
+  font-weight:600; padding:14px 30px; border:none}
+
+/* metrics become .detail-box */
+div[data-testid="stMetric"] {background:var(--light-bg); border-radius:var(--border-radius);
+  border-left:4px solid var(--secondary-color); padding:20px 24px}
+
+/* tabs */
+.stTabs [data-baseweb="tab-list"] {gap:8px; border-bottom:2px solid #f0f0f0}
+.stTabs [data-baseweb="tab"] {font-weight:600}
+.stTabs [aria-selected="true"] {color:var(--secondary-color) !important}
+
+/* charts and tables in white cards */
+div[data-testid="stDataFrame"], div[data-testid="stVegaLiteChart"] {
+  background:#fff; border-radius:var(--border-radius); padding:15px; box-shadow:var(--box-shadow)}
 </style>
 """
 
@@ -213,29 +257,28 @@ def render_kpi_cards(counts: dict, metrics: dict) -> None:
     auc = metrics.get("auc_roc")
     pr_auc = metrics.get("pr_auc")
 
-    st.markdown(KPI_CSS, unsafe_allow_html=True)
     st.markdown(
         f"""
 <div class="kpi-row">
   <div class="kpi fraud">
-    <div class="label">Fraudulent transactions</div>
-    <div class="value">{fraudulent}</div>
-    <div class="note">REVIEW + BLOCK</div>
+    <div class="ico">&#128680;</div>
+    <div class="val">{fraudulent}</div>
+    <div class="lab">Fraudulent Transactions</div>
   </div>
-  <div class="kpi legit">
-    <div class="label">Legitimate transactions</div>
-    <div class="value">{counts['ALLOW']}</div>
-    <div class="note">ALLOW</div>
+  <div class="kpi safe">
+    <div class="ico">&#9989;</div>
+    <div class="val">{counts['ALLOW']}</div>
+    <div class="lab">Legitimate Transactions</div>
   </div>
   <div class="kpi total">
-    <div class="label">Total scored</div>
-    <div class="value">{total}</div>
-    <div class="note">this session</div>
+    <div class="ico">&#128202;</div>
+    <div class="val">{total}</div>
+    <div class="lab">Total Transactions</div>
   </div>
   <div class="kpi auc">
-    <div class="label">Model AUC-ROC</div>
-    <div class="value">{auc if auc is not None else 'n/a'}</div>
-    <div class="note">PR-AUC {pr_auc if pr_auc is not None else 'n/a'}</div>
+    <div class="ico">&#127919;</div>
+    <div class="val">{auc if auc is not None else 'n/a'}</div>
+    <div class="lab">Model AUC-ROC &middot; PR-AUC {pr_auc if pr_auc is not None else 'n/a'}</div>
   </div>
 </div>
 """,
@@ -278,9 +321,19 @@ def cat_select(label, field, default_index=0, help=None, empty_label="(empty)"):
     return None if value == empty_label else value
 
 
-st.title("🛡️ Fraud Detection Dashboard")
-st.caption(
-    "Direct mode: Streamlit → local model. API mode: Streamlit → Flask `/predict`."
+st.markdown(THEME_CSS, unsafe_allow_html=True)
+
+st.markdown(
+    """
+<div class="old-header">
+  <div class="logo-icon">&#128737;</div>
+  <div>
+    <h1>Fraud Detection System</h1>
+    <p>Direct mode: Streamlit &rarr; local model. API mode: Streamlit &rarr; Flask <code>/predict</code>.</p>
+  </div>
+</div>
+""",
+    unsafe_allow_html=True,
 )
 
 
